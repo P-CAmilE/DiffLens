@@ -1,265 +1,163 @@
-=== standard, everything shown
+=== standard, graph
+standard 1300x860 sidebar list viewer graph
+--->
+sidebar 0,0 288x515
+list 289,0 300x515
+viewer 590,0 710x515
+graph 0,516 1300x344
+| sidebarWidth 288,0 1x515 + 288 200...480
+| listWidth 589,0 1x515 + 300 236...620
+| graphHeight 0,515 1300x1 - 344 120...599
+host viewer
+
+=== standard, both tools
+standard 1300x860 sidebar list viewer graph terminal
+--->
+sidebar 0,0 288x515
+list 289,0 300x515
+viewer 590,0 710x515
+graph 0,516 779x344
+terminal 780,516 520x344
+| sidebarWidth 288,0 1x515 + 288 200...480
+| listWidth 589,0 1x515 + 300 236...620
+| graphHeight 0,515 1300x1 - 344 120...599
+| terminalWidth 779,516 1x344 - 520 260...915
+host viewer
+
+=== standard, terminal only
 standard 1300x860 sidebar list viewer terminal
 --->
-sidebar 0,0 240x860
-list 241,0 300x860
-viewer 542,0 758x579
-terminal 542,580 758x280
-| sidebarWidth 240,0 1x860 + 240 200...480
-| listWidth 541,0 1x860 + 300 236...620
-| terminalHeight 542,579 758x1 - 280 120...820
+sidebar 0,0 288x515
+list 289,0 300x515
+viewer 590,0 710x515
+terminal 0,516 1300x344
+| sidebarWidth 288,0 1x515 + 288 200...480
+| listWidth 589,0 1x515 + 300 236...620
+| graphHeight 0,515 1300x1 - 344 120...599
 host viewer
 
-=== standard, the terminals hidden: the viewer runs to the bottom
+=== standard, no tools
 standard 1300x860 sidebar list viewer
 --->
-sidebar 0,0 240x860
-list 241,0 300x860
-viewer 542,0 758x860
-| sidebarWidth 240,0 1x860 + 240 200...480
-| listWidth 541,0 1x860 + 300 236...620
+sidebar 0,0 288x860
+list 289,0 300x860
+viewer 590,0 710x860
+| sidebarWidth 288,0 1x860 + 288 200...480
+| listWidth 589,0 1x860 + 300 236...620
 host viewer
 
-=== standard, the viewer hidden: the terminals take its column
-standard 1300x860 sidebar list terminal
+=== standard, no project
+standard 1300x860 sidebar viewer
 --->
-sidebar 0,0 240x860
-list 241,0 300x860
-terminal 542,0 758x860
-| sidebarWidth 240,0 1x860 + 240 200...480
-| listWidth 541,0 1x860 + 300 236...620
+sidebar 0,0 288x860
+viewer 289,0 1011x860
+| sidebarWidth 288,0 1x860 + 288 200...480
+host viewer
+
+=== standard, minimum window
+standard 700x383 sidebar list viewer graph terminal
+--->
+sidebar 0,0 200x260
+list 201,0 236x260
+viewer 438,0 262x260
+graph 0,261 419x122
+terminal 420,261 280x122
+| sidebarWidth 200,0 1x260 + 200 200...200
+| listWidth 437,0 1x260 + 236 236...236
+| graphHeight 0,260 700x1 - 122 120...122
+| terminalWidth 419,261 1x122 - 280 260...315
+host viewer
+
+=== standard, personalized splits
+standard 1600x900 sidebar list viewer graph terminal sidebarWidth=310 listWidth=360 graphHeight=341 terminalWidth=556
+--->
+sidebar 0,0 310x558
+list 311,0 360x558
+viewer 672,0 928x558
+graph 0,559 1043x341
+terminal 1044,559 556x341
+| sidebarWidth 310,0 1x558 + 310 200...480
+| listWidth 671,0 1x558 + 360 236...620
+| graphHeight 0,558 1600x1 - 341 120...639
+| terminalWidth 1043,559 1x341 - 556 260...1215
+host viewer
+
+=== standard, clamp oversized splits
+standard 1300x860 sidebar list viewer graph terminal sidebarWidth=900 listWidth=50 graphHeight=2000 terminalWidth=1900
+--->
+sidebar 0,0 480x260
+list 481,0 236x260
+viewer 718,0 582x260
+graph 0,261 384x599
+terminal 385,261 915x599
+| sidebarWidth 480,0 1x260 + 480 200...480
+| listWidth 717,0 1x260 + 236 236...538
+| graphHeight 0,260 1300x1 - 599 120...599
+| terminalWidth 384,261 1x599 - 915 260...915
+host viewer
+
+=== hide changes
+withoutChanges 1300x860 sidebar list viewer graph terminal
+--->
+sidebar 0,0 288x515
+viewer 289,0 1011x515
+graph 0,516 779x344
+terminal 780,516 520x344
+| sidebarWidth 288,0 1x515 + 288 200...480
+| graphHeight 0,515 1300x1 - 344 120...679
+| terminalWidth 779,516 1x344 - 520 260...915
+host viewer
+
+=== hide changes without graph
+withoutChanges 1300x860 sidebar list viewer terminal
+--->
+sidebar 0,0 288x515
+viewer 289,0 1011x515
+terminal 0,516 1300x344
+| sidebarWidth 288,0 1x515 + 288 200...480
+| graphHeight 0,515 1300x1 - 344 120...679
+host viewer
+
+=== preview above both tools
+previewOnly 1300x860 sidebar list viewer graph terminal
+--->
+viewer 0,0 1300x515
+graph 0,516 779x344
+terminal 780,516 520x344
+| graphHeight 0,515 1300x1 - 344 120...820
+| terminalWidth 779,516 1x344 - 520 260...915
+host viewer
+
+=== preview above graph
+previewOnly 1300x860 sidebar list viewer graph
+--->
+viewer 0,0 1300x515
+graph 0,516 1300x344
+| graphHeight 0,515 1300x1 - 344 120...820
+host viewer
+
+=== preview alone
+previewOnly 1300x860 sidebar list viewer
+--->
+viewer 0,0 1300x860
+host viewer
+
+=== maximize tools
+standard 1300x860 graph terminal
+--->
+graph 0,0 779x860
+terminal 780,0 520x860
+| terminalWidth 779,0 1x860 - 520 260...915
 host terminal
 
-=== standard, the sidebar and the list hidden
-standard 1300x860 viewer terminal
---->
-viewer 0,0 1300x579
-terminal 0,580 1300x280
-| terminalHeight 0,579 1300x1 - 280 120...820
-host viewer
-
-=== standard, the list alone fills the window
-standard 1300x860 list
---->
-list 0,0 1300x860
-host list
-
-=== standard, the sidebar and the list alone: the list takes the rest
-standard 1300x860 sidebar list
---->
-sidebar 0,0 240x860
-list 241,0 1059x860
-| sidebarWidth 240,0 1x860 + 240 200...480
-host list
-
-=== standard, lengths set beyond what fits are kept to it: the viewer down to its header (#99)
-standard 1300x860 sidebar list viewer terminal sidebarWidth=900 listWidth=50 terminalHeight=2000
---->
-sidebar 0,0 480x860
-list 481,0 236x860
-viewer 718,0 582x39
-terminal 718,40 582x820
-| sidebarWidth 480,0 1x860 + 480 200...480
-| listWidth 717,0 1x860 + 236 236...538
-| terminalHeight 718,39 582x1 - 820 120...820
-host viewer
-
-=== standard, a window too small for everything
-standard 600x400 sidebar list viewer terminal
---->
-sidebar 0,0 200x400
-list 201,0 236x400
-viewer 438,0 162x119
-terminal 438,120 162x280
-| sidebarWidth 200,0 1x400 + 200 200...200
-| listWidth 437,0 1x400 + 236 236...236
-| terminalHeight 438,119 162x1 - 280 120...360
-host viewer
-
-=== terminalBottom, everything shown
-terminalBottom 1300x860 sidebar list viewer terminal
---->
-sidebar 0,0 240x579
-list 241,0 300x579
-viewer 542,0 758x579
-terminal 0,580 1300x280
-| sidebarWidth 240,0 1x579 + 240 200...480
-| listWidth 541,0 1x579 + 300 236...620
-| terminalHeight 0,579 1300x1 - 280 120...719
-host viewer
-
-=== terminalBottom, the viewer hidden: the list takes its place
-terminalBottom 1300x860 sidebar list terminal
---->
-sidebar 0,0 240x579
-list 241,0 1059x579
-terminal 0,580 1300x280
-| sidebarWidth 240,0 1x579 + 240 200...480
-| terminalHeight 0,579 1300x1 - 280 120...719
-host list
-
-=== terminalBottom, the terminals alone
-terminalBottom 1300x860 terminal
+=== maximize terminal
+standard 1300x860 terminal
 --->
 terminal 0,0 1300x860
 host terminal
 
-=== terminalRight, everything shown
-terminalRight 1300x860 sidebar list viewer terminal
+=== maximize graph
+standard 1300x860 graph
 --->
-sidebar 0,0 240x860
-list 241,0 300x860
-viewer 542,0 297x860
-terminal 840,0 460x860
-| sidebarWidth 240,0 1x860 + 240 200...257
-| listWidth 541,0 1x860 + 300 236...317
-| terminalWidth 839,0 1x860 - 460 200...477
-host viewer
-
-=== terminalRight, the viewer hidden: the terminals take its place
-terminalRight 1300x860 sidebar list terminal
---->
-sidebar 0,0 240x860
-list 241,0 300x860
-terminal 542,0 758x860
-| sidebarWidth 240,0 1x860 + 240 200...480
-| listWidth 541,0 1x860 + 300 236...620
-host terminal
-
-=== terminalRight, the list hidden
-terminalRight 1300x860 sidebar viewer terminal
---->
-sidebar 0,0 240x860
-viewer 241,0 598x860
-terminal 840,0 460x860
-| sidebarWidth 240,0 1x860 + 240 200...480
-| terminalWidth 839,0 1x860 - 460 200...778
-host viewer
-
-=== terminalRight, a narrow window
-terminalRight 1100x700 sidebar list viewer terminal terminalWidth=700
---->
-sidebar 0,0 211x700
-list 212,0 255x700
-viewer 468,0 282x700
-terminal 751,0 349x700
-| sidebarWidth 211,0 1x700 + 211 200...213
-| listWidth 467,0 1x700 + 255 236...257
-| terminalWidth 750,0 1x700 - 349 200...351
-host viewer
-
-=== terminalRight, the terminals as wide as they may be
-terminalRight 1600x900 sidebar list viewer terminal terminalWidth=5000
---->
-sidebar 0,0 205x900
-list 206,0 244x900
-viewer 451,0 282x900
-terminal 734,0 866x900
-| sidebarWidth 205,0 1x900 + 205 200...207
-| listWidth 450,0 1x900 + 244 236...246
-| terminalWidth 733,0 1x900 - 866 200...868
-host viewer
-
-=== listRight, everything shown
-listRight 1300x860 sidebar list viewer terminal
---->
-sidebar 0,0 240x860
-viewer 241,0 758x579
-terminal 241,580 758x280
-list 1000,0 300x860
-| sidebarWidth 240,0 1x860 + 240 200...480
-| terminalHeight 241,579 758x1 - 280 120...820
-| listWidth 999,0 1x860 - 300 236...620
-host viewer
-
-=== listRight, the viewer and the terminals hidden
-listRight 1300x860 sidebar list
---->
-sidebar 0,0 240x860
-list 241,0 1059x860
-| sidebarWidth 240,0 1x860 + 240 200...480
-host list
-
-=== listRight, the sidebar hidden
-listRight 1300x860 list viewer terminal
---->
-viewer 0,0 999x579
-terminal 0,580 999x280
-list 1000,0 300x860
-| terminalHeight 0,579 999x1 - 280 120...820
-| listWidth 999,0 1x860 - 300 236...620
-host viewer
-
-=== listTop, everything shown
-listTop 1300x860 sidebar list viewer terminal
---->
-sidebar 0,0 240x860
-list 241,0 1059x260
-viewer 241,261 1059x318
-terminal 241,580 1059x280
-| sidebarWidth 240,0 1x860 + 240 200...480
-| listHeight 241,260 1059x1 + 260 120...539
-| terminalHeight 241,579 1059x1 - 280 120...559
-host viewer
-
-=== listTop, the viewer hidden: the terminals take its place
-listTop 1300x860 sidebar list terminal
---->
-sidebar 0,0 240x860
-list 241,0 1059x260
-terminal 241,261 1059x599
-| sidebarWidth 240,0 1x860 + 240 200...480
-| listHeight 241,260 1059x1 + 260 120...739
-host list
-
-=== listTop, the terminals hidden
-listTop 1300x860 sidebar list viewer listHeight=300
---->
-sidebar 0,0 240x860
-list 241,0 1059x300
-viewer 241,301 1059x559
-| sidebarWidth 240,0 1x860 + 240 200...480
-| listHeight 241,300 1059x1 + 300 120...820
-host viewer
-
-=== compact, everything shown
-compact 1300x860 sidebar list viewer terminal
---->
-sidebar 0,0 300x320
-list 0,321 300x539
-viewer 301,0 999x579
-terminal 301,580 999x280
-| sidebarHeight 0,320 300x1 + 320 140...739
-| columnWidth 300,0 1x860 + 300 236...620
-| terminalHeight 301,579 999x1 - 280 120...820
-host viewer
-
-=== compact, the sidebar hidden: the list takes the column
-compact 1300x860 list viewer terminal
---->
-list 0,0 300x860
-viewer 301,0 999x579
-terminal 301,580 999x280
-| columnWidth 300,0 1x860 + 300 236...620
-| terminalHeight 301,579 999x1 - 280 120...820
-host viewer
-
-=== compact, the list hidden: the sidebar takes the column
-compact 1300x860 sidebar viewer terminal
---->
-sidebar 0,0 300x860
-viewer 301,0 999x579
-terminal 301,580 999x280
-| columnWidth 300,0 1x860 + 300 236...620
-| terminalHeight 301,579 999x1 - 280 120...820
-host viewer
-
-=== compact, the viewer hidden
-compact 1300x860 sidebar list terminal
---->
-sidebar 0,0 300x320
-list 0,321 300x539
-terminal 301,0 999x860
-| sidebarHeight 0,320 300x1 + 320 140...739
-| columnWidth 300,0 1x860 + 300 236...620
-host terminal
+graph 0,0 1300x860
+host graph

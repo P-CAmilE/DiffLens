@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+[ "$#" -gt 0 ] || set -- "$PWD"
+for path do
+    case "$path" in
+        /*) ;;
+        *) path="$PWD/$path" ;;
+    esac
+    shift
+    set -- "$@" "$path"
+done
+bundle=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
+exec open -n "$bundle" --args --single "$@"

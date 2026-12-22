@@ -1,0 +1,265 @@
+//! What the interface asks of the operating system, and what the shell runs. The Windows shell implements these
+//! with Win32; the Mac harness with stand-ins.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crate::text_field::Clipboard;
+use crate::theme::Theme;
+use crate::ui::Ui;
+
+/// What the window's own caption buttons ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowCommand {
+    Minimize,
+    ToggleMaximize,
+    Close,
+}
+
+/// Fetches a URL's body as text, from any thread (an HTTPS GET through the system's proxy settings).
+pub type HttpGet = Arc<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
+
+/// Fetches a URL's body as bytes (a picture of a Markdown page), from any thread: an HTTP GET through the system's
+/// proxy settings, without cookies, of 25 MB at most.
+pub type HttpBytes = Arc<dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync>;
+
+/// Saves a URL's body to a file, from any thread, telling `progress` the bytes so far and the whole size when the
+/// server says it: an update's package (#67).
+pub type HttpDownload = Arc<dyn Fn(&str, &Path, &dyn Fn(u64, Option<u64>)) -> Result<(), String> + Send + Sync>;
+
+/// Installs an update's package, downloaded and checked, from any thread (#67). `Ok(None)`: installed, and starting
+/// DiffCode again starts the new version (Linux). `Ok(Some((program, arguments)))`: what installs it once DiffCode
+/// has closed, and opens it again (the installer, on Windows).
+pub type UpdateInstall = Arc<dyn Fn(&Path) -> Result<Option<(PathBuf, Vec<String>)>, String> + Send + Sync>;
+
+/// Wakes the interface from another thread: the shell runs a frame soon after, on its own thread.
+pub type Waker = Arc<dyn Fn() + Send + Sync>;
+
+/// Reads a picture file's bytes (PNG, ICO, JPEG…) and returns it as PNG at most `pixels` on a side, from any thread;
+/// None when it cannot read it. For a project's icon (`project_icon`): a 1024-pixel app icon then costs no more to
+/// keep and draw than a small one.
+pub type Thumbnailer = Arc<dyn Fn(&[u8], u32) -> Option<Vec<u8>> + Send + Sync>;
+
+/// What Export as PDF prints (#42): pages of one size, each painted as the interface paints.
+pub trait PdfDocument {
+    /// Lays it out on sheets of `paper` (in DIPs, 1/96 inch) with the backend that will paint it, and says how many
+    /// pages it takes.
+    fn paginate(&mut self, paper: crate::geom::Size, backend: &dyn crate::paint::Backend) -> usize;
+    /// Paints page `index` (from 0), the sheet's top left corner at 0, 0.
+    fn paint(&mut self, index: usize, painter: &mut dyn crate::paint::Painter, backend: &dyn crate::paint::Backend);
+}
+
+/// Sheets of paper in DIPs: A4, and Letter where that is what people print on.
+pub const A4: crate::geom::Size = crate::geom::Size { w: 793.7, h: 1122.5 };
+pub const LETTER: crate::geom::Size = crate::geom::Size { w: 816.0, h: 1056.0 };
+
+/// Where a window was when it closed: its normal (not maximised) place in pixels, whether it was maximised, and the
+/// DPI of the monitor that place was on, 0 when not known (saved by an older version, or on a system that sizes
+/// windows in its own units).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowPlace {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub maximized: bool,
+    pub dpi: u32,
+}
+
+impl WindowPlace {
+    /// The place (x, y, width, height) to open at on the monitor whose work area is `work` (left, top, right,
+    /// bottom) and whose DPI is `dpi` (#103). Saved at another DPI, the window keeps its size in points rather than
+    /// in pixels, so one sized on a 1080p screen is not half as big on a 200 % one; with its monitor gone
+    /// (`on_screen` false) it opens in the middle of this one. Moved either way, it fits the work area.
+    pub fn fitted(&self, work: (i32, i32, i32, i32), dpi: u32, on_screen: bool) -> (i32, i32, i32, i32) {
+        let rescale = self.dpi > 0 && dpi > 0 && self.dpi != dpi;
+        if !rescale && on_screen {
+            return (self.x, self.y, self.width, self.height);
+        }
+        let scale = |n: i32| if rescale { (n as f64 * dpi as f64 / self.dpi as f64).round() as i32 } else { n };
+        let (left, top, right, bottom) = work;
+        let w = scale(self.width).min(right - left).max(1);
+        let h = scale(self.height).min(bottom - top).max(1);
+        if !on_screen {
+            return (left + (right - left - w) / 2, top + (bottom - top - h) / 2, w, h);
+        }
+        (self.x.min(right - w).max(left), self.y.min(bottom - h).max(top), w, h)
+    }
+}
+
+/// The files a file dialog offers, as its filter shows them: "DiffCode theme (*.json)".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileKind {
+    /// What they are: "DiffCode theme".
+    pub name: String,
+    /// Their extension, without the dot: "json".
+    pub extension: String,
+}
+
+pub trait Platform {
+    fn clipboard(&mut self) -> &mut dyn Clipboard;
+    /// File dialogs finish in a later CPUI frame. Keep the original action until a path is chosen.
+    fn file_dialog(&mut self, request: crate::app::PlatformRequest);
+    /// The WSL distros set up for this user, the default one first (#112); none on systems without WSL.
+    fn wsl_distros(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+    /// Writes `document` to a PDF file at `path` (#42).
+    fn write_pdf(&mut self, path: &Path, document: &mut dyn PdfDocument) -> Result<(), String> {
+        let _ = (path, document);
+        Err(crate::core::lang::l("PDF files can't be written here.", "这里无法写 PDF 文件。"))
+    }
+    /// Opens a folder in the file manager.
+    fn open_folder(&mut self, path: &Path) {
+        self.reveal(path);
+    }
+    /// Opens a folder's repositories in a DiffCode window of their own: DiffCode started again with the folder. That
+    /// one goes back to this window, with a word, when the folder holds no repository (#27).
+    fn open_window(&mut self, folder: &Path) {
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::process::Command::new(exe).arg(folder).spawn();
+        }
+    }
+    fn open_url(&mut self, url: &str);
+    /// Shows the file selected in the file manager.
+    fn reveal(&mut self, path: &Path);
+    fn waker(&self) -> Waker;
+    fn set_title(&mut self, title: &str);
+    /// Ends the program after this frame.
+    fn quit(&mut self);
+    /// What the process holds in memory right now, in megabytes (its working set).
+    fn memory_mb(&self) -> f64 {
+        0.0
+    }
+    /// The program a terminal's shell (process `shell`) is running in the foreground, by name; None when the shell
+    /// itself is waiting for a command.
+    fn foreground_process(&self, shell: u32) -> Option<String> {
+        let _ = shell;
+        None
+    }
+    /// Draws the user's eye to the window when it is behind others (the taskbar button flashes).
+    fn request_attention(&mut self) {}
+    /// Native controls at the leading edge, title height and space for inline menus.
+    fn title_bar_insets(&self) -> (f32, f32, f32) {
+        (0.0, 0.0, 0.0)
+    }
+    /// The window has no system title bar: the interface draws the caption buttons in its top bar and marks where
+    /// the window is dragged from.
+    fn caption_buttons(&self) -> bool {
+        false
+    }
+    fn is_maximized(&self) -> bool {
+        false
+    }
+    fn window_command(&mut self, command: WindowCommand) {
+        let _ = command;
+    }
+    /// Fetching from the web, for the update check; None where DiffCode does not look for updates itself.
+    fn http_get(&self) -> Option<HttpGet> {
+        None
+    }
+    /// Downloading an update's package; None where DiffCode does not update itself.
+    fn http_download(&self) -> Option<HttpDownload> {
+        None
+    }
+    /// Installing an update DiffCode downloaded; None where this copy cannot install one itself (one not put there by
+    /// DiffCode's installer, or in a folder it cannot write to): Download then saves the package for the user to
+    /// install.
+    fn update_installer(&self) -> Option<UpdateInstall> {
+        None
+    }
+    /// Fetching pictures from the web, for Markdown pages; None where the system has no way to.
+    fn http_bytes(&self) -> Option<HttpBytes> {
+        None
+    }
+    /// Sending a commit message's prompt to the AI service the user set up (#123); None where the system has no way to.
+    fn http_post(&self) -> Option<crate::ai_api::HttpPost> {
+        None
+    }
+    /// Where that service's key is kept.
+    fn key_store(&self) -> Arc<dyn crate::ai_api::KeyStore> {
+        Arc::new(crate::ai_api::MemoryKeys::default())
+    }
+    /// What makes the small pictures project icons are kept as (None: the files are drawn as they are).
+    fn thumbnailer(&self) -> Option<Thumbnailer> {
+        None
+    }
+    /// The app's icon as PNG, the size nearest `pixels` (the smallest at least that big, when there is one).
+    fn app_icon(&self, pixels: u32) -> Option<Arc<Vec<u8>>> {
+        let _ = pixels;
+        None
+    }
+    /// The default monospace face, and the installed families whose characters all share one width (the code view
+    /// and the terminal put characters in columns), sorted, for the font settings.
+    fn monospace_families(&self) -> (String, Vec<String>) {
+        (String::new(), Vec::new())
+    }
+    /// Starts dragging files out of the window (a copy, never a move), while the button that started it is held.
+    fn drag_files(&mut self, paths: Vec<PathBuf>) {
+        let _ = paths;
+    }
+}
+
+/// The whole interface, as the shell drives it.
+pub trait Program {
+    /// The look for the next frame. `system_dark`: the system's app mode.
+    fn theme(&mut self, system_dark: bool) -> Theme;
+    /// Draws one frame and handles the event in it.
+    fn frame(&mut self, ui: &mut Ui, platform: &mut dyn Platform);
+    /// The window is about to close; `false` keeps it open (and the program shows why).
+    fn close_requested(&mut self) -> bool {
+        true
+    }
+    /// Where the window was last time.
+    fn window_placement(&self) -> Option<WindowPlace> {
+        None
+    }
+    /// The window is closing at this place; it opens there next time.
+    fn save_window_placement(&mut self, placement: WindowPlace) {
+        let _ = placement;
+    }
+    /// Another DiffCode, started with these folders, handed them to this window: add them as projects (#27).
+    fn open_folders(&mut self, folders: Vec<PathBuf>) {
+        let _ = folders;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WindowPlace;
+
+    fn place(x: i32, y: i32, width: i32, height: i32, dpi: u32) -> WindowPlace {
+        WindowPlace { x, y, width, height, maximized: false, dpi }
+    }
+
+    /// A window opens where it was while its monitor and that monitor's scale stay the same.
+    #[test]
+    fn a_window_opens_where_it_was() {
+        let work = (0, 0, 1920, 1040);
+        assert_eq!(place(100, 80, 1280, 820, 96).fitted(work, 96, true), (100, 80, 1280, 820));
+        // Saved by an older version, its DPI unknown: as it was.
+        assert_eq!(place(100, 80, 1280, 820, 0).fitted(work, 192, true), (100, 80, 1280, 820));
+        // Partly off the work area, as the user left it.
+        assert_eq!(place(-40, 900, 1280, 820, 96).fitted(work, 96, true), (-40, 900, 1280, 820));
+    }
+
+    /// Sized on a 1080p screen at 100 % and opened on a 3200 × 2000 one at 200 % (#103): twice the pixels, the
+    /// same size to the eye; and back again.
+    #[test]
+    fn a_window_keeps_its_size_on_a_screen_of_another_scale() {
+        let laptop = (0, 0, 3200, 1920);
+        assert_eq!(place(1920 + 100, 80, 1280, 820, 96).fitted(laptop, 192, false), (320, 140, 2560, 1640));
+        let monitor = (0, 0, 1920, 1040);
+        assert_eq!(place(320, 140, 2560, 1640, 192).fitted(monitor, 96, false), (320, 110, 1280, 820));
+        // The same monitor, its scale changed: the corner stays, the window kept on the work area.
+        assert_eq!(place(100, 80, 1280, 820, 96).fitted(monitor, 144, true), (0, 0, 1920, 1040));
+        assert_eq!(place(1000, 300, 800, 500, 96).fitted(monitor, 120, true), (920, 300, 1000, 625));
+    }
+
+    /// A window whose monitor is gone opens in the middle of the one left, no bigger than its work area.
+    #[test]
+    fn a_window_off_every_screen_comes_back_to_the_middle() {
+        assert_eq!(place(2500, 100, 1000, 700, 96).fitted((0, 0, 1920, 1040), 96, false), (460, 170, 1000, 700));
+        assert_eq!(place(2500, 100, 2400, 1400, 96).fitted((0, 0, 1920, 1040), 96, false), (0, 0, 1920, 1040));
+    }
+}

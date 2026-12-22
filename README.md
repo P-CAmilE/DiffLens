@@ -1,209 +1,119 @@
-<p align="center">
-  <img src="docs/images/icon.png" width="128" height="128" alt="DiffCode icon">
-</p>
+# DiffLens
 
-<h1 align="center">DiffCode</h1>
+用 Rust 和 CPUI 构建的 Git 差异查看与提交工具。窗口、菜单、输入法、剪贴板、常规文件选择器、单实例通信、字形布局和 CPU 绘制接入 CPUI 0.4.3。编辑器、Git 图和终端等复杂视图通过 CPUI 自绘区域呈现。
 
-<p align="center">
-  <b>An IDE-grade Git diff, without the IDE.</b><br>
-  A lightweight native app for Mac, Windows and Linux for reviewing what changed — yours, your teammates' or your coding agent's — and committing exactly what you mean.
-</p>
+## 启动
 
-<p align="center">
-  <a href="LICENSE"><img alt="License: GPL v3" src="https://img.shields.io/badge/license-GPLv3-blue.svg"></a>
-  <img alt="macOS 14 or later" src="https://img.shields.io/badge/macOS-14%2B-lightgrey.svg">
-  <img alt="Windows 10 or later" src="https://img.shields.io/badge/Windows-10%2B-lightgrey.svg">
-  <img alt="Linux (GTK 3)" src="https://img.shields.io/badge/Linux-GTK%203-lightgrey.svg">
-  <img alt="Swift" src="https://img.shields.io/badge/Swift-AppKit-orange.svg">
-  <img alt="Rust" src="https://img.shields.io/badge/Rust-Win32-orange.svg">
-</p>
+在本工作区中可以直接打开 `target/release/DiffLens.app`。首次启动后把仓库目录拖进窗口，或从「文件」菜单添加一个或多个项目。用 ⌘/ 查看和更改快捷键，Windows 和 Linux 用 Ctrl+/。
 
-<p align="center">
-  <a href="https://ihou.github.io/DiffCode/"><b>Website</b></a> · Download for <a href="https://github.com/ihou/DiffCode/releases/latest/download/DiffCode.pkg"><b>Mac</b></a>, <a href="https://github.com/ihou/DiffCode/releases/latest/download/DiffCode-Intel.pkg"><b>Intel Mac</b></a> or <a href="https://github.com/ihou/DiffCode/releases/latest/download/DiffCode-Setup-x64.exe"><b>Windows</b></a> (about 5 MB)<br>
-  English · <a href="README.zh-CN.md">简体中文</a>
-</p>
+源码构建需要 Rust 1.89 或更新版本、Git，以及与本项目同级的 `../cpui` 源码。macOS 还需 Xcode 命令行工具和 Python 3。构建不依赖原 DiffCode 目录。
 
-![DiffCode showing a side-by-side diff of a Kotlin file, with one line left out of the commit](docs/images/hero.png)
-
-Coding agents write more of the code now, and teammates keep pushing theirs, so more of the day goes to reading diffs. An IDE shows them well, but it brings code completion, builds, indexing and plugins along with it: a long wait and gigabytes of memory, just to see what changed. DiffCode keeps only what that job needs — a clear side-by-side diff, the Git history, precise commits and a terminal for your agent — in a native app that typically uses **30–50 MB of memory**.
-
-- **Read-only until you act.** Refreshing, diffing and searching never write to your repository or take `index.lock`, so DiffCode can stay open next to your IDE, your terminal and your agents.
-- **Fast on big files.** A 30,000-line diff with 800 changes opens in about 40 ms and scrolls at a fraction of a frame.
-- **Made for the agent era.** Run Claude Code, Codex or any other CLI agent in the built-in terminal and watch its changes show up in the diff as it works. Fix a line in place, roll back one hunk, or commit only what you approve.
-
-## Features
-
-**A diff that is easy to read**
-- Side-by-side diff with clear colours (blue changed, green added, grey deleted), curved connectors between the sides, word-level highlights and a change overview bar. Drag the strip between the sides to give either one more room; double-click it to put it back in the middle. `⌥⌘V` switches to a unified view.
-- `F7` / `⇧F7` jump between changes and carry on into the next file.
-- *Collapse Unchanged Lines* in the diff's top bar folds the code between changes into one row ("⋯ 128 unchanged lines") and keeps three lines on each side of every change; click the row to unfold it. Settings has the number of lines to keep.
-- Edit the working-tree side directly. Changes save after a second of idle, keep the file's encoding and line endings byte for byte, and never silently overwrite an agent that is editing the same file.
-- Syntax highlighting for Kotlin, Java, Swift, JavaScript/TypeScript, Python, Go, Rust, C/C++, C#, Dart, Groovy, XML, JSON, YAML, Markdown and more. Image diffs, ignore whitespace, find in file.
-
-**Markdown, written the way it reads**
-- A `.md` file opens as the page it makes, and that page is where you write: headings, lists, tasks you tick with a click, quotes, tables you type straight into, footnotes, pictures from the repository, and code blocks in the same syntax colours as the diff. The marks behind a thing (`**`, `#`, a link's address) show only while the caret is in it.
-- Formulas and diagrams are drawn too: TeX math in `$…$`, `$$…$$` or a `math` block (fractions, roots, sums, matrices, numbered equations), and Mermaid flowcharts, sequence, class, state, entity–relationship, pie and Gantt diagrams. Put the caret in one and its source opens above the drawing, which follows as you type.
-- It is still the file, edited like any other: what is on disk is exactly what you typed, never reformatted, saved after a second of idle and never written over an agent's change. `↩` carries on a list, a quote or a task, `⇥` / `⇧⇥` move an item in and out, `⌘B` / `⌘I` make bold and italic, and a web address pasted over selected words makes them a link. `⌘`-click follows a link, to the browser or to the file in the repository. Paste a screenshot and it is saved in `assets/` beside the file and linked.
-- `⇧⌘M`, or the three buttons in the top bar, switches between the page, the page next to its source, and the source alone. A changed file still opens as a diff; switch it to the page and what was added or changed is marked at its edge in the diff's colours — so when an agent rewrites the README in the terminal, you watch the page change. `⌘F12` lists the headings to jump to, and *Export as HTML…* or *Export as PDF…* in the File menu writes a copy that stands on its own, formulas and diagrams included.
-- No browser engine and no network behind the page: a badge is drawn from its address, and a picture on the web shows its name until you let DiffCode load such pictures in Settings.
-
-**Precise commits**
-- Tick files, write a message, `⌘↩`. Untick single hunks — or select lines and choose *Exclude Selected Lines from Commit* — to commit only part of a file. The rest stays in your working tree.
-- Prefer git's staging area? Set *Settings → Commit takes* to *Staging area*: the list splits into Staged and Unstaged, a tick runs `git add` (or takes the file back out of the index), the ticks in the diff stage single changes or selected lines, and *Commit* takes exactly what is staged — the same index you use on the command line. Every step can be undone with `⌘Z`.
-- The top of the Changes list says when your branch is ahead of or behind its upstream (`↑2 to push  ↓1 to pull`, as of the last fetch), with *Pull* and *Push* right there.
-- Amend the last commit, undo a commit you just made, *Commit and Push* with `⌥⌘K` or the ▾ beside *Commit* (it lists the commits first, or pushes at once if you pick that in Settings). Git hooks run as usual, and their output is shown when they fail.
-- Roll back a file or a single hunk, delete new files to the Trash — everything can be undone with `⌘Z`.
-- Let an AI tool of your own write the message: the ✨ button by *Commit* hands it exactly what you are about to commit and puts its answer in the box. *Review with …* in a commit's menu opens a terminal where the same tool reviews the commit. Any command that reads a prompt and prints an answer works — `claude -p`, `codex exec -`, `dsh headless -` (DeepSeek), `gemini`, `llm`; pick it in Settings. Or give DiffCode the address, model and key of a service with an OpenAI-compatible API (DeepSeek, Kimi, Qwen, OpenRouter, Ollama on your own computer…) for the messages: what you are about to commit goes there only when you click ✨, and the key is kept in the Keychain, Credential Manager or your Linux keyring, not in the settings. Messages follow your recent commits, Conventional Commits, or requirements you write yourself.
-
-**All your repositories in one window**
-- A sidebar with every project, its branch, ahead/behind counts and number of changes. Drag folders in, or run `dif ~/work/app ~/work/lib`. A folder that holds several repositories stays in the list as a group of them, with their changes counted together. Click the group to see the changes of all of them in one list, each repository under its own header: view the diffs, roll back, and commit them with one message (a commit in each repository). Its arrow folds them away. Drag projects to reorder them, and drag the ones you rarely open below the *Less Used* line, which folds them away. Or set *Show projects as* to *Tabs at the Top* in Settings: one tab per project or group along the top of the window, with its changes, ahead/behind counts and a close button; `⌥⌘→` / `⌥⌘←` (`Ctrl+PgDn` / `Ctrl+PgUp` on Windows and Linux) move between them, as in Chrome.
-- Repositories on other computers: right-click the **+** above the projects (or run *Add Repository over SSH…*) and type `me@server:/srv/app` (on a Windows computer with Git for Windows, `me@pc:D:/code/app`; a folder holding several repositories adds them all). DiffCode logs in with your own `ssh`, keys, agent and `~/.ssh/config` — it stores no passwords — and runs git there: changes, diffs, the file tree, the Log and branches work as for a local repository, and so do commit, pull and push; the terminal opens a shell in that folder. You can edit in the diff, roll back files and changes, delete new files and *Add to .gitignore* there too, each undone with Ctrl+Z / ⌘Z; a save never overwrites a file someone changed there meanwhile.
-- Search across projects: *Search Everywhere* (`⇧⇧`), *Go to File* with camel-case matching (`⇧⌘O`, `cvm` → `CartViewModel.kt`), and *Find in Files* (`⇧⌘F`) powered by `git grep`, with a live preview.
-- A file tree designed for a narrow sidebar (it can also show git-ignored files such as `.env`, in a color of their own, and you can edit them; right-click a file or folder git does not track to add it to `.gitignore` or `.git/info/exclude`, or one it tracks to stop tracking it and add it to `.gitignore`; rename, move (drag onto a folder) or delete files and folders, with `git mv` for tracked files and undo), a built-in terminal with tabs (under the diff, across the bottom of the window, or in a full-height column of its own on the right): the tabs of every project, and tabs in your home folder, are listed down its left side, and clicking one switches to its project; `⇧⌘'` lets the terminal fill the window and puts it back. `⌥⌘T` to type the current file path — with the selected line range — into the terminal for your agent.
-- Split a terminal tab side by side or one above the other, as deep as you like, and keep the commands you run often as scripts, for all projects or for one: right-click a project, *Run Script*. A script file open in the viewer has a ▶ beside its first line. If you like, a system notification tells you when a long command finishes while DiffCode is in the background (*Settings ▸ Git & Tools*, off by default).
-- Lay the window out your way: six layouts — the terminal under the diff, across the bottom or in a column on the right, the changes beside or above the diff, or everything on the left in one column. The layout button at the right of the top bar also holds a switch for each part (sidebar, changes, diff, terminal); ⌥-click one to see that part alone, and `⇧⌘F12` shows only the diff.
-
-**Branches and history, when you need them**
-- Click the branch name to open the Git graph: branches, tags and remotes on the left (names with slashes fold into folders, and favorites, starred with a right-click or Space, come first), a commit graph in the middle that you can search by message, author or hash, and the selected commit's message, the branches that hold it and its files on the right; commits and branches not pushed yet carry an ↑, and repositories on github.com show their authors' GitHub pictures. Check out, create, merge, rebase, rename, push or delete branches, and open the page that starts a pull request on GitHub, GitLab or Bitbucket; create, push and delete tags; fetch, pull and push. Double-click a branch to check it out; a branch or tag label on a commit has its own right-click menu, and a branch and its copy on the remote at the same commit share one label (`main │ origin`). Force-push uses `--force-with-lease` and is never offered for `main` or `master`.
-- *Manage Remotes…* in the Git menu lists where a repository fetches from and pushes to, and adds, renames, repoints or removes a remote — for every repository of a folder group at once, and over SSH too. Each change can be undone from its toast; undoing a removal brings back the remote's branches and the tracking of the branches that followed it.
-- Cherry-pick, revert, reset, merge, rebase onto or drop a commit from any commit's menu. Every one of these offers *Undo* afterwards. *Export Archive…* saves the files of a commit, branch or tag as a .zip or .tar.gz.
-- Merge conflicts get a banner with *Continue*, *Skip* and *Abort*, and *Keep HEAD*, *Take Incoming* or *Both* on every conflict.
-- Stashes, blame (annotate) with commit details on hover, history of a file or of the selected lines, and *Compare with Branch* to review everything an agent did since it branched off — committed and uncommitted together, with the commits only on each side a click away.
-
-**Everything else**
-- Dark, light or system appearance. In **Settings ▸ Themes**, choose separate light and dark palettes from DiffCode's own colors, Solarized, Dracula or [a theme of your own](themes/README.md). English or Simplified Chinese interface. Your choice of font for code and for the terminal (say, the Nerd Font your prompt draws its icons with), and separate font sizes for code, interface and terminal.
-- A shortcut for everything. Press `⌘/` in the app to see them all; click one to change it to your own, and carry them to another computer in a file.
-
-## Screenshots
-
-| | |
-|---|---|
-| ![A README rendered as a page, with the caret in a bold word showing its asterisks](docs/images/markdown.png) | ![A Markdown file with its source on the left and the rendered page on the right](docs/images/markdown-split.png) |
-| **Markdown** — write in the page itself; the marks show only where the caret is | **Page and source side by side** — the two scroll together |
-| ![The Git graph dropdown with branches, tags and a commit graph](docs/images/git-graph.png) | ![A merge conflict with Keep HEAD, Take Incoming and Both buttons](docs/images/merge-conflict.png) |
-| **Git graph** — branches, tags and lanes in a dropdown that does not take a column | **Merge conflicts** — pick a side per conflict, then *Commit Merge* |
-| ![The built-in terminal running a script while the diff above updates](docs/images/terminal.png) | ![Find in Files with results and a preview](docs/images/find-in-files.png) |
-| **Built-in terminal** — the diff updates as soon as a script or an agent touches a file | **Find in Files** — `git grep` across one project or all of them |
-| ![The light theme with a unified diff](docs/images/light-unified.png) | ![The interface in Simplified Chinese](docs/images/chinese.png) |
-| **Light theme, unified view** | **简体中文** — follows the system, or pick it in Settings |
-
-The repositories in the screenshots are made up for the purpose.
-
-## Install
-
-### Mac
-
-**[Download DiffCode](https://github.com/ihou/DiffCode/releases/latest/download/DiffCode.pkg)** (signed and notarized by Apple, updates itself) and open the installer. The website is at [ihou.github.io/DiffCode](https://ihou.github.io/DiffCode/).
-
-Or install it with [Homebrew](https://brew.sh), on Apple Silicon and Intel alike; this links the `dif` and `diffcode` commands too:
-
-```bash
-brew install --cask diffcode
+```sh
+cargo run --locked
+cargo run --locked -- --single /path/to/repo
+cargo run --locked -- --add /path/to/repo /path/to/another
+cargo build --release --locked
+./scripts/build-macos.sh
 ```
 
-It needs macOS 14 Sonoma or later. The download above is for Macs with Apple Silicon; on an Intel Mac, download [`DiffCode-Intel.pkg`](https://github.com/ihou/DiffCode/releases/latest/download/DiffCode-Intel.pkg) instead (Apple menu → About This Mac shows which you have). To open repositories from the terminal, link the `dif` command once:
+不带参数打开主窗口。单个目录默认打开独立窗口，多个路径加入主窗口。文件路径在主窗口打开，文件属于仓库时会一并加载仓库。重复打开同一个仓库会激活其独立窗口。macOS 打包脚本仅在构建目录生成本机签名的应用。包内 `Contents/Resources/dif` 将目录加入主窗口，`Contents/Resources/difflens` 打开独立窗口，两个命令都默认使用当前目录。也可使用 Finder 的「服务 → Open in DiffLens」。
 
-```bash
-sudo ln -sf /Applications/DiffCode.app/Contents/Resources/dif /usr/local/bin/dif
-dif                     # open the repository you are in
-dif ~/work/app ~/work/lib
+### 从 macOS 构建 Windows x64 单文件版
+
+运行 `./scripts/build-windows-static.sh`，输出为 `target/release/DiffLens-x64.exe`。首次构建需联网，脚本通过 rustup 添加 x64 MSVC 目标，并将校验过的微软静态库与 SDK 缓存在 `target/msvc-sdk`。可用 `DIFFLENS_MSVC_SDK` 指定缓存目录。
+
+发布时只需复制 EXE。程序静态链接 C/C++ 运行库，使用 Windows 自带的系统组件。仓库操作需要 Windows 上可以调用 Git。
+
+应用图标的母版是 `assets/icon.png`。更换母版后，在 macOS 上运行 `./scripts/build-icons.sh` 更新 `assets/icon.ico`，再构建应用。窗口和应用内图标使用 ICO 中的 PNG，Windows 构建会将这组图标嵌入 EXE 的资源表，macOS 打包会从母版生成多尺寸 ICNS。可单独运行 `python3 scripts/check-windows-icon.py target/release/DiffLens-x64.exe` 核对 EXE 里的图标。
+
+## 功能
+
+- 并排和单栏 diff、词级高亮、折叠、自动换行、忽略空白、图片比较、冲突处理、Blame、工作区编辑和自动保存。
+- 按文件、变更块或行选择提交内容，支持暂存区模式、Amend、撤销、回滚、Stash、提交历史、分支、标签、远程仓库和 Git 图。
+- 多项目分组、顶部标签、跨仓库搜索、文件树、布局切换、项目终端、SSH 仓库和外部编辑器。AI 提交说明支持本地命令行工具和兼容 OpenAI 的 API，提交审查使用命令行工具。
+- Markdown 渲染与编辑、表格、数学公式、Mermaid、HTML 和 PDF 导出。内置主题、主题导入导出、中英文、快捷键导入导出。
+
+## 标准布局
+
+- 上方从左到右是文件、变更和预览。窗口标题栏依次选择仓库、工作区和分支，隐藏文件栏后仍可切换。「主」代表主工作区，其他工作区对应 Git 关联工作树。项目下拉框可以搜索和管理仓库，底部可添加项目。工作区支持按名称、分支或路径模糊搜索。分支下拉框默认展开本地分支、收起远程分支，点击分组标题可切换。输入关键词可跨组模糊搜索，清空后恢复原来的展开状态。用 ↑ / ↓ 选择分支，按回车切换。
+- 项目文件树、变更、文件预览、提交树和终端各自位于独立面板内。默认浅色主题使用白色面板，标准字号下圆角为 4 像素，面板间距和左右边距均为 5 像素。拖动面板间的空隙调整大小，双击恢复默认尺寸。
+- 从文件、目录或选中行查看历史时，下方提交树会自动打开并按范围筛选。上方变更列表仍可用。点击筛选标签的关闭按钮返回完整提交树。
+- 下方可以单独显示提交树或终端，同时打开时左侧是提交树，右侧是终端。终端占满面板，每个项目单独保留会话、分屏和面板开关。第一次切到新项目时终端收起，打开后在该项目目录启动 Shell。切回旧项目时可以继续使用原会话。右键菜单和快捷键只切换当前项目的终端标签。
+- 在提交树里筛选分支或搜索提交。单击提交查看详情。右侧的「全部」「信息」「文件」与搜索框对齐，普通提交树、独立提交树和文件历史共用同一个选择。点击改动文件在上方预览差异。双击提交或按回车预览首个改动文件。
+- 工作区干净时自动收起变更面板，检测到改动后展开。手动开关后，刷新不会反复重置面板。分支比较、修改上次提交、合并等需要操作的状态仍可显示。
+- 新添加到项目列表的仓库会在本地 Git 配置中启用 `gc.writeCommitGraph` 和 `fetch.writeCommitGraph`。恢复项目列表、重复打开已列出的仓库或仅在独立窗口浏览文件夹时保留原配置。配置写入失败会提示，仓库仍可打开。
+- 状态栏左侧是获取、拉取、推送。拉取和推送按钮按待同步的提交数量向右展开，数量归零时恢复原宽。拉取数量以上次获取的上游信息为准。未设置上游的新分支按首次推送的目标计算，优先使用唯一的远程或 `origin`。同步时在原位显示进度和取消按钮，暂时隐藏其他操作。右侧依次是设置、快捷键、提交树、终端、放大或还原。提交按钮保留在变更面板内。
+- 设置、快捷键、独立提交树等浮窗默认在窗口中居中打开。
+- 「视图 → 布局」提供「标准」「关闭变更块」「关闭项目块和变更块」三种上方布局。切换布局会保留下方工具的开关状态。
+- macOS 使用屏幕顶部的系统菜单栏。Windows 的菜单在标题栏分支选择框后，可通过「视图 → 菜单栏」隐藏，按 Ctrl+Shift+B 恢复。拖动标题栏空白处移动窗口。
+
+## 默认快捷键
+
+按同一组键可以打开或收起对应面板。快捷键窗口按功能分组，支持筛选、修改和恢复默认。已保存的自定义键优先。
+
+| 操作 | macOS | Windows |
+| --- | --- | --- |
+| 项目文件、变更、文件预览、提交树、终端 | ⌘1 至 ⌘5 | Ctrl+1 至 Ctrl+5 |
+| 放大或还原下方面板 | ⌘0 | Ctrl+0 |
+| 查找文件、查找操作 | ⌘P、⇧⌘P | Ctrl+P、Ctrl+Shift+P |
+| 刷新 | ⌘R 或 F5 | Ctrl+R 或 F5 |
+| 填写提交说明（终端外） | ⌘K | Ctrl+K |
+| 在提交说明中提交 | ⌘↩ | Ctrl+Enter |
+| 终端内切换标签 | ⌃Tab、⌥1 至 ⌥9 | Ctrl+Tab、Alt+1 至 Alt+9 |
+| 设置、快捷键 | ⌘,、⌘/ | Ctrl+,、Ctrl+/ |
+
+## 本次同步
+
+基于本地 DiffCode 从 `d5d0137` 到 `d4470aa` 的变更，应用版本为 0.46.0。原有 DiffLens 配置目录保持不变。
+
+- **文件和项目**　单击预览，双击或编辑保留文件标签。每个项目独立维护标签，Control-Tab 切换。支持按代码结构折叠、复制单处变更、拖入仓库内外的文件、为文件树选择外部打开程序。按住 ⌘ 或 Shift 多选可批量移出项目列表，磁盘文件保持不变。可设置目录扫描深度，识别子模块和嵌套仓库，每次最多列出 300 个仓库。
+- **Git**　在项目菜单管理工作树，在「Git → Git Flow」初始化、开始和完成功能、发布及热修复分支。推送前可检查提交和文件列表。文件树支持目录历史，Blame 列可定位提交、复制哈希、追溯前一版本。日志增加提交连线、详情切换和 emoji，分支图显示近期分支和更新时间。
+- **终端**　项目、分组和标签的菜单均可打开终端。支持项目脚本、脚本首行运行、选择 Shell 和光标样式、链接点击和嵌套分屏。重启后恢复标签、目录和分屏布局，启动新的 Shell，不重放命令。macOS 终端内用 ⌘D 向右分屏、⇧⌘D 向下分屏、⌘[ 或 ⌘] 切换分屏，Control-D 发给 Shell。提示符图标可用已安装的 Nerd Font。
+- **主题和搜索**　浅色和深色可独立选择，支持导入单侧主题和合并同名配色。切换项目后重新打开文件搜索会跟随当前项目，操作搜索会随输入刷新。
+- **AI 提交说明**　可跟随最近提交、使用 Conventional Commits 或填写自定义要求。配置 API 时填写地址和模型，按需填写密钥。手动触发生成时，待提交的变更和提示上下文会发送到所选服务。macOS 密钥保存在系统钥匙串，Windows 使用凭据管理器。Linux 使用 libsecret，没有密钥环时使用配置目录中权限为 0600 的文件。密钥不会写入 `settings.ini`。macOS 和 Linux 的请求使用 curl。
+
+## macOS 交互
+
+- 从「文件」添加项目时，系统目录面板支持一次选择多个仓库。其他文件和目录选择继续使用 CPUI 的文件对话框。
+- 「编辑」菜单支持撤销、重做、剪切、复制、粘贴、全选和查找。「窗口」菜单支持最小化、缩放、全屏、返回主窗口和关闭。可在「文件」中查看「关于 DiffLens」。
+- ⌘G 和 ⇧⌘G 查找下一处和上一处，⌘L 跳转到行。⌥← 和 ⌥→ 按词移动，⌥⌫ 删除前一个词，⌘⌫ 删到行首。用触控板在代码区捏合可调整字号。切换代码和终端字体后立即生效。
+- 终端中用 ⌘T 新建标签、⌥1 至 ⌥9 选择标签、⌃⌘ 加方向键切换分屏、⌘K 清屏。⌘W 关闭当前终端分屏或标签，其他区域用 ⌘W 关闭窗口。关闭终端时会检查运行中的任务。
+- Git Flow 菜单按当前分支、项目自定义前缀和待完成的操作判断能否完成分支。
+
+## 内存与重绘
+
+- 启动时通过 CoreText 获取字体家族名称，按原顺序为 CPUI 终端配置图标字体。进入「设置 → 字体」时才让 CPUI 检查可选的等宽字体，首次打开该页可能增加内存占用。
+- 每次处理事件仍会更新工作区状态。绘制指令、裁剪区、缩放比例或字体发生变化时更新 CPUI 自绘区域的版本，静止画面可以复用已有像素。显示缓冲仍由 CPUI 管理。
+- 每个工作区的文本布局缓存按估算容量 8 MiB、最多 3,000 条管理，解码图片缓存按 32 MiB、最多 256 条管理。超过预算时优先淘汰近期未使用的条目。超大图片仍可打开和导出，重新绘制时可能需要重新解码。上述预算仅针对缓存，绘制中的资源、字体和系统显示缓冲另计。
+
+## 与原版的差异
+
+- 迁移基于 DiffCode 的 Rust 版本，复用业务模型和自绘视图，重写桌面运行层和渲染后端。菜单位于应用窗口内。macOS 的常用快捷键已适配 Command，少数提示仍沿用 Ctrl。macOS 导入和导出原版快捷键时区分 ⌃ 和 ⌘。
+- 配置独立保存于 macOS 的 `~/Library/Application Support/DiffLens`、Linux 的 `$XDG_CONFIG_HOME/DiffLens`（默认 `~/.config/DiffLens`）或 Windows 的 `%APPDATA%\DiffLens`。可通过 `DIFFLENS_CONFIG_DIR` 指定其他目录。不会自动读写旧版项目列表或偏好。更换界面语言需重启。
+- PDF 以 192 DPI 图片页输出，无法选中文字。可导出 HTML 保留可选文本。远程图片和头像使用系统 curl。SSH 需要本机 ssh。使用命令行 AI 工具时需要先安装对应命令。
+- 本地包未连接原版的自动更新渠道，未做 Apple 公证。未安装全局命令。已在 Apple Silicon macOS 上验证构建和运行，并检查 Windows x64 版的导入表。尚未在 Windows 和 Linux 实机上运行验证，也未连接真实远程主机或外部 AI 服务。
+
+## 测试
+
+```sh
+cargo test --workspace --locked
+cargo clippy -p difflens --all-targets --no-deps --locked -- -D warnings
+mkdir -p target/previews
+DIFFLENS_SNAPSHOTS=target/previews cargo test --locked -p difflens
 ```
 
-`dif` adds repositories to your project list. To open a folder in a window of its own instead — its repositories alone, your project list untouched — right-click it in Finder and choose **Services → Open in DiffCode**, or install the `diffcode` command from **Settings → Command line**:
+在 macOS 上可单独生成 Windows 布局预览。该测试在本机使用 CPUI 离屏绘制，开启 Windows 标题栏和菜单，输出 `windows.png` 和 `windows-small.png`，不启动 EXE。Windows 系统集成和实际运行仍需在 Windows 环境中验证。
 
-```bash
-diffcode                # the folder you are in
-diffcode ~/work/app     # the same repository again brings its window forward
+```sh
+mkdir -p target/previews
+DIFFLENS_SNAPSHOTS="$PWD/target/previews" cargo test --locked -p difflens windows_title_contains_menus_and_window_controls_even_with_no_sidebar
 ```
 
-### Windows
+测试使用临时 Git 仓库。代理和模拟 AI 服务测试需要监听本机回环端口，文件自动刷新测试需要系统文件事件权限。CPUI 离屏测试覆盖编辑和窗口菜单、文件夹多选、触控板缩放、字体切换、对话框、中文录入、真实保存与撤销、拖放和提交、多仓库切换、提交图、Markdown、PDF、文件标签与折叠、Git Flow 子菜单与初始化、模拟 API 生成提交说明、项目脚本和 Unix 伪终端分屏恢复。设置截图目录后会输出可供检查的 PNG。
 
-**[Download the installer](https://github.com/ihou/DiffCode/releases/latest/download/DiffCode-Setup-x64.exe)** and run it. It installs for your account without administrator rights and updates itself: when a new version is out, *Update* downloads it, checks it against the release's checksums, and DiffCode closes, installs it and opens again. Prefer no installer? Unzip [`DiffCode-windows-x64.zip`](https://github.com/ihou/DiffCode/releases/latest/download/DiffCode-windows-x64.zip) and run `DiffCode.exe` (that copy tells you about new versions but does not update itself). It needs 64-bit Windows 10 (1809) or Windows 11, and [Git for Windows](https://git-scm.com/download/win).
+## 来源与目录
 
-The installer is not code-signed — certificates cost money every year — so the first time you run it, SmartScreen may say *Windows protected your PC*. Choose **More info → Run anyway**. Checksums are in `SHA256SUMS-windows.txt` on the [release page](https://github.com/ihou/DiffCode/releases/latest), and GitHub Actions builds every release from the tagged source.
-
-The Windows version is a native Win32 app written in Rust, in [`windows/`](windows/PORTING.md). It has the same features; shortcuts follow the IDE's Windows keymap (`Ctrl` where the Mac uses `⌘`), and `Ctrl+/` lists them all. The built-in terminal runs PowerShell or cmd.
-
-With the installer, typing `DiffCode` in Explorer's address bar opens the folder you are looking at in a window of its own: its repositories alone, your project list untouched. Opening the same repository again brings its window forward. The installer also offers to add **Open in DiffCode** to the right-click menu of folders (on Windows 11 under *Show more options*) and to put DiffCode on your `PATH`, so `DiffCode [folder]` works in a terminal; started there without a folder, it opens the one the terminal is in (the main window from your home folder).
-
-### Linux
-
-Download `DiffCode-linux-x86_64.tar.gz` (or `DiffCode-linux-aarch64.tar.gz` for 64-bit Arm) from the [release page](https://github.com/ihou/DiffCode/releases/latest), then:
-
-```bash
-tar -xzf DiffCode-linux-x86_64.tar.gz
-DiffCode/install.sh        # for your account, no root: ~/.local/bin and the applications menu
-```
-
-It runs on a desktop with GTK 3 and glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 or newer), on X11 or Wayland, and needs Git. `install.sh --uninstall` removes it again. Settings live in `~/.config/DiffCode`, the built-in terminal runs your login shell, and shortcuts use `Ctrl` where the Mac uses `⌘`. When a new version is out, *Update* downloads it, checks it and installs it where DiffCode is (through the new `install.sh` for `~/.local/bin`); it is used once DiffCode restarts. A copy in a folder you cannot write to offers the download instead. Checksums are in `SHA256SUMS-linux.txt`.
-
-`DiffCode [folder]` in a terminal, or **Open With → DiffCode** on a folder in your file manager, opens that folder in a window of its own: its repositories alone, your project list untouched. Opening the same repository again brings its window forward. Without a folder, `DiffCode` opens the one the terminal is in (the main window from your home folder).
-
-To build it yourself: Rust 1.85 or later, pkg-config and the GTK 3 development headers (on Debian/Ubuntu, `sudo apt install build-essential pkg-config libgtk-3-dev`), then `cargo build --release -p diffcode` in [`windows/`](windows/PORTING.md).
-
-### Build from source
-
-It takes a couple of minutes:
-
-```bash
-git clone https://github.com/ihou/DiffCode.git
-cd DiffCode
-Scripts/build-app.sh --install   # builds DiffCode.app, copies it to /Applications, links the `dif` command
-```
-
-You need:
-
-- A Swift toolchain: Xcode, or just the Command Line Tools (`xcode-select --install`). Tested with Swift 6.4.
-- `git`, which the Command Line Tools include.
-
-Builds from source are signed for your Mac only (ad hoc) and do not check for updates. If `/usr/local/bin` is not writable, the script prints the `sudo ln` command for the `dif` command instead.
-
-## Keyboard shortcuts
-
-Everything has a shortcut. A few to start with (on the Mac; on Windows press `Ctrl+/` to see them):
-
-| Action | Shortcut | | Action | Shortcut |
-|---|---|---|---|---|
-| Search Everywhere | `⇧⇧` | | Next / previous change | `F7` / `⇧F7` |
-| Go to File | `⇧⌘O` | | Next / previous file | `⇧⌘]` / `⇧⌘[` |
-| Find in Files | `⇧⌘F` | | Side-by-side ⇄ unified | `⌥⌘V` |
-| Find Action | `⇧⌘A` | | Roll back file or hunk | `⌥⌘Z` |
-| Project files / Changes / Log | `⌘1` / `⌘0` / `⌘9` | | Undo roll back or delete | `⌘Z` |
-| Git graph | `⌥⌘B` | | Commit message / commit | `⌘K` / `⌘↩` |
-| Terminal | `⌥F12` | | Commit and push / push | `⌥⌘K` / `⇧⌘K` |
-| New terminal tab | `⌘T` | | Type file path into terminal | `⌥⌘T` |
-| Terminal tab 1–9 / next / previous | `⌘1`–`⌘9` / `⌃⇥` / `⌃⇧⇥` | | Maximize terminal | `⇧⌘'` |
-
-On a Mac keyboard, `F1`–`F12` need `Fn` unless you turn on *Use F1, F2, etc. keys as standard function keys* in System Settings; `⌃⌥⇧↓` / `⌃⌥⇧↑` also step through changes.
-
-## Privacy and safety
-
-- No account, no telemetry, no analytics. DiffCode talks to the network only when you fetch, pull or push (through your own `git`, credential helper and SSH agent), to the computers of the repositories you added over SSH (through your own `ssh`), and, in the downloadable editions, to check for updates and, if you set up an AI service for commit messages, to ask it for one when you click ✨.
-- Everything that writes — editing, rolling back, committing, checking out, history changes — happens because you asked for it. Destructive steps ask first and offer *Undo*.
-- The built-in terminal runs your login shell (PowerShell or cmd on Windows) with your own privileges, exactly like Terminal.app. Programs you start there, including coding agents, can do whatever your account can.
-
-## How it stays light
-
-There is no index, no background process and no language server. Git does the heavy lifting (`git diff --no-index --diff-algorithm=histogram`, `git grep`, `git ls-files`). The diff is rasterized once into small tiles that Core Animation moves around while you scroll, so a frame costs a few layer moves rather than a redraw. The terminal reads into one reused buffer and slows down a program that floods it instead of piling output up in memory. Measurements are in the [user guide](docs/GUIDE.zh-CN.md#实测) (Chinese).
-
-## Not planned
-
-Editing is in place — plain text for code, the rendered page for Markdown — with no code completion, multiple cursors or find-and-replace. Interactive rebase, tag management and submodules are left to `git` in the built-in terminal. DiffCode never opens an external editor.
-
-## Documentation
-
-- [User guide (简体中文)](docs/GUIDE.zh-CN.md) — every feature in detail, plus measurements and the code layout.
-- [Windows and Linux ports](windows/PORTING.md) — how those versions are built, tested and released.
-- Building the release editions: [`release/macos`](release/macos/README.md) (notarized download with Sparkle) and [`release/appstore`](release/appstore/README.md) (sandboxed Mac App Store edition, not published).
-
-## Contributing
-
-Bug reports, ideas and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Run `swift test` (or `cargo test --workspace` in `windows/`) before sending a change; the suite drives real temporary repositories end to end. Please report security issues privately as described in [SECURITY.md](SECURITY.md).
-
-## License
-
-DiffCode is free software under the [GNU General Public License v3.0](LICENSE). Copyright © 2026 the DiffCode authors.
-
-It uses [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the terminal and, in the downloadable edition, [Sparkle](https://sparkle-project.org) for updates, both under the MIT license; their notices ship inside the app (*About DiffCode*). The Windows version builds on Rust crates such as [alacritty_terminal](https://github.com/alacritty/alacritty) and [windows-rs](https://github.com/microsoft/windows-rs); `THIRD-PARTY-NOTICES.txt` beside the program lists them all with their licenses.
-
-The GPL covers the code, not the DiffCode name or icon. If you distribute a modified version, please give it a different name and icon so people can tell the two apart.
+- `crates/core`、`crates/ui`、`Tests` 和 `themes` 迁自 [DiffCode](https://github.com/ihou/DiffCode/tree/d4470aa0dcef8f14e9592e9e90fc8af71d48ab2e)，项目使用 GPL-3.0-only，见 LICENSE。
+- `emoji/gemoji.txt` 随 DiffCode 迁入，授权见 `emoji/LICENSE`，随 macOS 应用分发。
+- `src` 包含 CPUI 应用、菜单、事件转换、文字布局、绘制、导出及测试，`macos` 提供 Finder 服务和系统桥接。
+- [CPUI](https://github.com/DEEIX-AI/cpui/tree/19c602dc654202816065bfb40c6338cb064e9786) 使用 Apache-2.0，见 licenses 目录。
