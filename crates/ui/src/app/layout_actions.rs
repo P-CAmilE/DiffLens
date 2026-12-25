@@ -29,6 +29,19 @@ impl App {
         }
     }
 
+    /// Only the foreground tab is checked in the menu and shown as active in the status bar.
+    pub fn panel_active(&self, region: Region) -> bool {
+        use Region::*;
+        if !self.is_on(region) { return false; }
+        match region {
+            Sidebar if self.combined_sidebar => !self.navigation_collapsed && (self.files_tab || !self.list_visible),
+            List if self.combined_sidebar => !self.navigation_collapsed && !self.files_tab,
+            Graph if self.tabbed_dock => !self.terminals.visible || self.history_tab,
+            Terminal if self.tabbed_dock => !self.settings.graph_visible || !self.history_tab,
+            _ => true,
+        }
+    }
+
     /// What shows: the parts switched on that can show. Without a project (or git) the viewer's place holds the
     /// welcome or the notice, whatever its switch says; and a window never shows nothing.
     pub fn shown_regions(&self) -> Vec<Region> {
@@ -78,6 +91,7 @@ impl App {
         self.terminals.pane_rects.clear();
         self.restore_upper_panels();
         self.changes_present = None;
+        self.files_tab = false;
         self.sync_changes_visibility();
         if focused {
             if let Some(id) = self.shown_terminal().filter(|_| self.terminals.visible) {
@@ -98,7 +112,7 @@ impl App {
             })
         };
         if self.changes_present.replace(present) == Some(present) { return; }
-        self.list_visible = present;
+        self.list_visible = present && self.settings.layout.shows(Region::List);
         if !present && self.keyboard_region() == Some(Region::List) {
             self.focus_after_hiding();
         }
@@ -148,10 +162,19 @@ impl App {
         if self.terminals.maximized {
             self.toggle_maximized_terminal();
         }
+        if self.tabbed_dock && self.terminals.visible && self.settings.graph_visible && !self.history_tab {
+            self.history_tab = true;
+            self.focus_request = Some(ids::graph());
+            return;
+        }
         self.settings.graph_visible = !self.settings.graph_visible;
+        self.history_tab = self.settings.graph_visible;
         self.settings.save();
         self.ensure_something_shows();
-        if !self.settings.graph_visible && self.keyboard_region() == Some(Region::Graph) {
+        if self.tabbed_dock && self.terminals.visible {
+            if self.history_tab { self.focus_request = Some(ids::graph()); }
+            else { self.focus_terminal(); }
+        } else if !self.settings.graph_visible && self.keyboard_region() == Some(Region::Graph) {
             self.focus_after_hiding();
         }
     }
@@ -167,7 +190,7 @@ impl App {
         }
         self.tools_maximized = !self.tools_maximized;
         if self.tools_maximized && !matches!(self.keyboard_region(), Some(Region::Graph | Region::Terminal)) {
-            if self.settings.graph_visible {
+            if self.settings.graph_visible && !(self.tabbed_dock && self.terminals.visible && !self.history_tab) {
                 self.focus_request = Some(ids::graph());
             } else {
                 self.focus_after_hiding();
@@ -176,11 +199,17 @@ impl App {
     }
 
     pub fn toggle_maximize_viewer(&mut self) {
-        self.set_layout(if self.sidebar_visible || self.list_visible { Preset::PreviewOnly } else { Preset::Standard });
+        let preset = if self.sidebar_visible || self.list_visible {
+            Preset::PreviewOnly
+        } else {
+            self.preview_restore.take().unwrap_or_default()
+        };
+        self.set_layout(preset);
     }
 
     pub fn set_layout(&mut self, preset: Preset) {
         self.reveal_viewer();
+        self.navigation_collapsed = false;
         self.sidebar_visible = preset.shows(Region::Sidebar);
         self.list_visible = preset.shows(Region::List) && self.changes_present != Some(false);
         if self.keyboard_region().is_some_and(|r| !preset.shows(r)) || (!self.list_visible && self.focus.is_some() && self.keyboard_region().is_none() && self.popup.is_none()) {
@@ -192,16 +221,21 @@ impl App {
     /// A combination made with individual switches need not match any preset.
     pub fn current_preset(&self) -> Option<Preset> {
         if !self.viewer_visible || (!self.sidebar_visible && self.list_visible) { return None; }
+        if self.sidebar_visible && self.settings.layout.shows(Region::List) && (self.list_visible || self.changes_present == Some(false)) {
+            return Some(self.settings.layout);
+        }
         Some(Preset::from_panels(self.sidebar_visible, self.list_visible))
     }
 
     /// Automatic clean/dirty transitions must not overwrite the saved layout.
     pub(super) fn remember_parts(&mut self) {
+        if self.settings.layout.shows(Region::List) && (self.list_visible || self.sidebar_visible && self.changes_present == Some(false)) { return; }
         self.save_preset(Preset::from_panels(self.sidebar_visible, self.list_visible || self.changes_present == Some(false)));
     }
 
     fn save_preset(&mut self, layout: Preset) {
         if self.settings.layout != layout {
+            self.preview_restore = (layout == Preset::PreviewOnly).then_some(self.settings.layout);
             self.settings.layout = layout;
             self.settings.save();
         }
@@ -234,7 +268,7 @@ impl App {
             self.focus_list();
         } else if shown.contains(&Region::Sidebar) && self.current_project().is_some() {
             self.focus_tree();
-        } else if shown.contains(&Region::Graph) {
+        } else if shown.contains(&Region::Graph) && !(self.tabbed_dock && shown.contains(&Region::Terminal) && !self.history_tab) {
             self.focus_request = Some(ids::graph());
         } else if let Some(id) = shown.contains(&Region::Terminal).then(|| self.selected.and_then(|p| self.active_terminal(p))).flatten() {
             self.focus_terminal_session(id);

@@ -14,6 +14,7 @@ mod popups;
 mod project_tabs;
 mod group_panel;
 mod layout_switches;
+mod workspace;
 mod project_panel;
 mod commit_panel;
 mod sidebar;
@@ -58,11 +59,13 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
     let left = leading + 2.0 * inset + 1.0;
     let right = title.right() - caption_w;
     let available = (right - left - menu_width - 12.0).max(0.0);
-    let h = t.s(27.0);
-    let controls = Rect::new(left, ((title.h + inset - h) / 2.0).round(), available, h);
-    let end = sidebar::selectors(app, &mut vs, ui, controls) + t.s(8.0);
+    let inline = platform.inline_title_row(title.h, app.settings.ui_font_size);
+    let h = inline.map_or(t.s(27.0), |row| row.height);
+    let y = inline.map_or_else(|| ((title.h + inset - h) / 2.0).round(), |row| row.center_y - h / 2.0);
+    let controls = Rect::new(left, title.y + y, available, h);
+    let end = sidebar::selectors(app, &mut vs, ui, controls, inline) + t.s(8.0);
     vs.title_space = Rect::new(end, title.y, (right - end).max(0.0), title.h);
-    let status = content.take_bottom(t.s(27.0));
+    let status = content.take_bottom(t.s(30.0));
     content = content.inset_xy(inset + 1.0, 0.0);
     app.tabs_height = if app.uses_tabs() && !app.tools_maximized { project_tabs::height(ui) } else { 0.0 };
     if app.tabs_height > 0.0 {
@@ -70,13 +73,12 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
     }
 
     // The parts that show, where the floor plan puts them (#43).
-    let preset = layout::Preset::Standard;
     // The viewer's header is as tall as the interface is big (#99): `viewer_panel` takes it, and the line under it.
     let project = app.current_project().map(|p| p.id);
     if project.is_some() && !app.needs_missing_git() {
         app.sync_git_graph();
     }
-    let layout = layout::solve(preset, &app.shown_regions(), content, &app.settings.sizes, t.s(38.0) + 1.0);
+    let layout = workspace::arrange(app, bounds.w, content, t.s(38.0) + 1.0);
     // Maximized (or on its way there and back), the terminal panel is drawn over everything else, after it.
     let over = project.is_some() && (app.terminals.maximized || app.terminals.motion.is_some());
     if layout.rect(Region::Terminal).is_none() && !over {
@@ -87,11 +89,17 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
         if region == Region::Terminal && over { continue; }
         let rect = rect.inset(inset);
         ui.fill(rect, t.panel);
+        let tabs = app.combined_sidebar && matches!(region, Region::Sidebar | Region::List);
+        let prefix = if tabs { workspace::tab_width(ui, rect) } else { 0.0 };
         ui.clipped(rect, |ui| match region {
-            Region::Sidebar => sidebar::sidebar(app, &mut vs, ui, platform, rect),
+            Region::Sidebar => {
+                let mut tree = rect;
+                if tabs { tree.take_top(t.s(38.0) + 1.0); }
+                sidebar::sidebar(app, &mut vs, ui, platform, tree);
+            }
             Region::List => match app.group_in_view() {
-                Some(folder) => group_panel::group_panel(app, &mut vs, ui, platform, folder, rect),
-                None => project_panel::project_panel(app, &mut vs, ui, platform, rect),
+                Some(folder) => group_panel::group_panel(app, &mut vs, ui, platform, folder, rect, prefix),
+                None => project_panel::project_panel(app, &mut vs, ui, platform, rect, prefix),
             },
             Region::Viewer if app.needs_missing_git() => sidebar::git_missing(app, ui, platform, rect),
             // A file opened on its own shows in the welcome's place too.
@@ -109,12 +117,14 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
                 }
             }
         });
+        if tabs { workspace::tabs(app, ui, rect, region, prefix); }
         round_corners(ui, rect, background);
     }
 
     // Over the panels' edges, so a drag there resizes rather than selects. The drag starts from the length on screen,
     // which a small window may have made shorter than the one kept.
     for d in layout.dividers.clone().into_iter().filter(|_| !over) {
+        let key = d.key;
         let vertical = d.axis == Axis::Row;
         let rect = if vertical { Rect::new(d.line.x - 3.0, d.line.y, 7.0, d.line.h) } else { Rect::new(d.line.x, d.line.y - 4.0, d.line.w, 9.0) };
         let id = Id::new("split").with(d.key.name());
@@ -127,10 +137,13 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
         }
         let mut value = d.length;
         let (done, reset) = splitter_clicks(ui, id, rect, vertical, &mut value, d.least, d.most, d.sign);
-        if reset {
-            *app.settings.sizes.get_mut(d.key) = d.key.default_value();
-        } else if (value - d.length).abs() >= 0.5 {
-            *app.settings.sizes.get_mut(d.key) = value;
+        if reset || (value - d.length).abs() >= 0.5 {
+            let width = value.clamp(key.range().0, key.range().1);
+            if app.combined_sidebar && key == layout::SizeKey::ListWidth {
+                app.settings.combined_width = (!reset).then_some(width);
+            } else {
+                *app.settings.sizes.get_mut(key) = if reset { key.default_value() } else { width };
+            }
         }
         if done || reset {
             app.settings.save();
@@ -185,19 +198,27 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
 /// The canvas, terminal and scrolling lists paint to a rectangular clip. Mask just
 /// the four corners so their own backgrounds and scrollbars meet the same curve.
 fn round_corners(ui: &mut Ui, rect: Rect, color: Color) {
-    use crate::geom::Point;
-    use crate::paint::{Placement, VectorPath};
     let r = ui.theme.panel_radius().min(rect.w * 0.5).min(rect.h * 0.5);
     if r <= 0.0 { return; }
+    let at = crate::paint::Placement { offset: rect.origin(), scale: 1.0 };
+    corner_paths(rect.size(), r, |path| ui.painter.fill_path(path, at, color));
+}
+
+// CPUI sizes its coverage mask to the bounding box of a path. Combining the
+// corners would allocate and clear a mask as large as the entire panel.
+fn corner_paths(size: Size, r: f32, mut draw: impl FnMut(&crate::paint::VectorPath)) {
+    use crate::geom::Point;
+    use crate::paint::VectorPath;
     let k = r * 0.44771525;
     let mut path = VectorPath::new();
-    for (x, dx) in [(0.0, 1.0), (rect.w, -1.0)] {
-        for (y, dy) in [(0.0, 1.0), (rect.h, -1.0)] {
+    for (x, dx) in [(0.0, 1.0), (size.w, -1.0)] {
+        for (y, dy) in [(0.0, 1.0), (size.h, -1.0)] {
+            path.cmds.clear();
             path.move_to(x, y).line_to(x + dx * r, y)
                 .cubic_to(Point::new(x + dx * k, y), Point::new(x, y + dy * k), Point::new(x, y + dy * r)).close();
+            draw(&path);
         }
     }
-    ui.painter.fill_path(&path, Placement { offset: Point::new(rect.x, rect.y), scale: 1.0 }, color);
 }
 
 /// The capsule at the bottom. Only a toast with a button takes clicks; a plain one never gets in the way.
@@ -259,4 +280,31 @@ pub(crate) fn notice_layout(ui: &mut Ui, area: Rect, title: &str, detail: &str, 
     let size = Size::new(d.w, d.h);
     ui.draw_layout(&detail_layout, Rect::new(area.center().x - size.w / 2.0, y, size.w, size.h), t.text2, Align::Left);
     (glyph_rect, y + d.h + t.s(18.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::Point;
+    use crate::paint::PathCmd::*;
+
+    #[test]
+    fn each_corner_mask_is_bounded_by_the_radius() {
+        for size in [Size::new(1686.0, 976.0), Size::new(1.0, 2.0)] {
+            let r = 8.0_f32.min(size.w * 0.5).min(size.h * 0.5);
+            let mut corners = vec![Point::new(0.0, 0.0), Point::new(size.w, 0.0),
+                Point::new(0.0, size.h), Point::new(size.w, size.h)];
+            corner_paths(size, r, |path| {
+                let [MoveTo(origin), LineTo(a), CubicTo(b, c, d), Close] = path.cmds.as_slice() else {
+                    panic!("expected a single corner");
+                };
+                assert!(corners.contains(origin));
+                corners.retain(|p| p != origin);
+                for p in [a, b, c, d] {
+                    assert!((p.x - origin.x).abs() <= r && (p.y - origin.y).abs() <= r);
+                }
+            });
+            assert!(corners.is_empty());
+        }
+    }
 }

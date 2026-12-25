@@ -24,12 +24,13 @@ pub const DEFAULT_MONO: &str = if cfg!(target_os = "macos") {
 pub fn icon_families() -> Vec<String> {
     #[cfg(target_os = "macos")]
     let names = crate::macos::font_names();
+    #[cfg(target_os = "macos")]
+    let families = names.iter().map(String::as_str);
     #[cfg(not(target_os = "macos"))]
-    let names = cpui_render::installed_fonts()
+    let families = cpui_render::installed_fonts()
         .iter()
-        .map(|f| f.name.clone())
-        .collect();
-    crate::text::ordered_icon_families(names)
+        .map(|f| f.name.as_str());
+    crate::text::ordered_icon_families(families)
 }
 
 const PICKER: &str = "project-or-document";
@@ -270,6 +271,14 @@ impl Platform for Desktop<'_, '_> {
     fn title_bar_insets(&self) -> (f32, f32, f32) {
         let bar = self.ui.title_bar_insets();
         (bar.left, bar.height, self.menu_width)
+    }
+    fn inline_title_row(
+        &self,
+        height: f32,
+        font_size: f32,
+    ) -> Option<diffcode_ui::platform::TitleRow> {
+        (self.windows_chrome || self.menu_width > 0.0)
+            .then(|| crate::menu::title_row(self.ui, height, font_size))
     }
     fn caption_buttons(&self) -> bool {
         self.windows_chrome

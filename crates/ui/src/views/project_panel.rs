@@ -27,12 +27,12 @@ use crate::text_field::FieldOutcome;
 use crate::ui::{Align, Id, Ui};
 use crate::widgets::{icon_button, scroll_area, splitter_clicks, Check};
 
-pub fn project_panel(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn Platform, rect: Rect) {
+pub fn project_panel(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn Platform, rect: Rect, prefix_width: f32) {
     let Some(id) = app.selected else { return };
     let t = ui.theme;
     ui.fill(rect, t.panel);
     let mut area = rect;
-    changes_header(app, ui, id, area.take_top(t.s(38.0)));
+    changes_header(app, ui, id, area.take_top(t.s(38.0)), prefix_width);
     ui.hline(area.x, area.y, area.w, t.hairline);
     area.take_top(1.0);
     let Some(p) = app.project(id) else { return };
@@ -43,59 +43,74 @@ pub fn project_panel(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &
     }
 }
 
-fn changes_header(app: &mut App, ui: &mut Ui, id: ProjectId, rect: Rect) {
+fn changes_header(app: &mut App, ui: &mut Ui, id: ProjectId, rect: Rect, prefix_width: f32) {
+    let mut x = rect.x + prefix_width;
+    if prefix_width == 0.0 {
+        let Some(p) = app.project(id) else { return };
+        let count = if p.comparison.is_some() { p.compare_changes.len() } else { p.changed_files().len() };
+        x += ui.theme.s(8.0);
+        if tab_button(ui, &mut x, rect.center().y, &l("Changes", "变更"), Some(count), &app.shortcut_label("view.changes"), true) {
+            app.set_tab(ProjectTab::Changes);
+        }
+    }
+    change_actions(app, ui, Some(id), rect, x);
+}
+
+/// The shared tabs own the space up to `x`. Keep refresh in reach and put any remaining actions in one menu.
+/// A group (no project id) has no stash and rolls back the selection across its repositories.
+pub(super) fn change_actions(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, rect: Rect, x: f32) -> f32 {
     let t = ui.theme;
-    let Some(p) = app.project(id) else { return };
-    let comparing = p.comparison.is_some();
-    let count = if comparing { p.compare_changes.len() } else { p.changed_files().len() };
-    let refreshing = p.is_refreshing;
-    let mut x = rect.x + t.s(8.0);
-    let cy = rect.center().y;
     let mut right = rect.right() - t.s(8.0);
-    let changes = l("Changes", "变更");
-    let keys = app.shortcut_label("view.changes");
-    if tab_button(ui, &mut x, cy, &changes, Some(count), &keys, true) {
-        app.set_tab(ProjectTab::Changes);
+    let step = t.s(28.0);
+    let slots = ((right - x) / step) as usize;
+    if slots == 0 {
+        return right;
     }
-    let size = Size::new(t.s(26.0), t.s(24.0));
-    let room = right - x;
-    let all = room >= (size.w + t.s(4.0)) * 4.0;
-    let some = room >= size.w + t.s(8.0);
-    let next = |right: &mut f32| {
-        *right -= size.w;
-        let r = Rect::new(*right, cy - size.h / 2.0, size.w, size.h);
-        *right -= t.s(4.0);
-        r
+    let refreshing = id.and_then(|id| app.project(id)).is_some_and(|p| p.is_refreshing);
+    let flat = if app.settings.flat_list { Icon::List } else { Icon::TextBulletListTree };
+    let mut actions = vec![
+        ("git.refresh", Icon::ArrowClockwise, MenuItem::new(l("Refresh", "刷新"), App::refresh_current).disabled(refreshing)),
+        ("view.flat", flat, MenuItem::new(l("Toggle Tree / Flat List", "切换 目录树 / 平铺列表"), |app| app.run_command("view.flat"))),
+    ];
+    let rollback = l("Rollback…", "回滚…");
+    if let Some(id) = id {
+        actions.push(("git.stashes", Icon::Archive, MenuItem::new(l("Stashes…", "Stash 列表…"), App::show_stashes)));
+        if app.project(id).is_some_and(|p| p.comparison.is_none()) {
+            let targets: Vec<FileChange> = app.selected_changes(id).into_iter().filter(can_rollback).collect();
+            let empty = targets.is_empty();
+            let item = MenuItem::new(rollback, move |app| app.rollback(targets, id, true)).disabled(empty);
+            actions.push(("git.rollback", Icon::ArrowUndo, item));
+        }
+    } else {
+        let parts = app.group_selected_files();
+        let empty = !parts.iter().any(|(_, files)| files.iter().any(can_rollback));
+        let item = MenuItem::new(rollback, move |app| app.rollback_in_group(parts)).disabled(empty);
+        actions.push(("git.rollback", Icon::ArrowUndo, item));
+    }
+    let visible = if actions.len() > slots { slots - 1 } else { actions.len() };
+    let mut next = || {
+        let button = Rect::new(right - t.s(26.0), rect.center().y - t.s(12.0), t.s(26.0), t.s(24.0));
+        right -= step;
+        button
     };
-    if all {
-        let flat = app.settings.flat_list;
-        let r = next(&mut right);
-        let icon = if flat { Icon::List } else { Icon::TextBulletListTree };
-        if icon_button(ui, Id::new("tab-flat"), r, icon, &l("Toggle Tree / Flat List", "切换 目录树 / 平铺列表"), true, false).clicked {
-            app.settings.flat_list = !app.settings.flat_list;
-            app.settings.save();
-        }
-        let r = next(&mut right);
-        if icon_button(ui, Id::new("tab-stashes"), r, Icon::Archive, &l("Stashes…", "Stash 列表…"), true, false).clicked {
-            app.show_stashes();
+    for (command, icon, item) in actions.drain(..visible) {
+        let button = next();
+        if command == "git.refresh" && refreshing {
+            components::spinner(ui, button.center(), t.s(6.0), t.text2);
+        } else if icon_button(ui, Id::new("changes-action").with(command), button, icon, &app.tip(item.title, command), item.enabled, false).clicked {
+            if let Some(action) = item.action {
+                action(app);
+            }
         }
     }
-    if some {
-        // The spinner takes the button's place, so nothing shifts while a refresh runs.
-        let r = next(&mut right);
-        if refreshing {
-            components::spinner(ui, r.center(), t.s(6.0), t.text2);
-        } else if icon_button(ui, Id::new("tab-refresh"), r, Icon::ArrowClockwise, &app.tip(l("Refresh", "刷新"), "git.refresh"), true, false).clicked {
-            app.refresh_current();
+    if !actions.is_empty() {
+        let button = next();
+        if icon_button(ui, Id::new("changes-more"), button, Icon::MoreHorizontal, &l("More actions", "更多操作"), true, false).clicked {
+            let menu = actions.into_iter().map(|(command, _, item)| item.shortcut(app.shortcut_label(command))).collect();
+            app.open_menu_from(button, menu);
         }
     }
-    if all && !comparing {
-        let targets: Vec<FileChange> = app.selected_changes(id).into_iter().filter(can_rollback).collect();
-        let r = next(&mut right);
-        if icon_button(ui, Id::new("tab-rollback"), r, Icon::ArrowUndo, &l("Rollback… (Ctrl+Alt+Z)", "回滚… (Ctrl+Alt+Z)"), !targets.is_empty(), false).clicked {
-            app.rollback(targets, id, true);
-        }
-    }
+    right
 }
 
 /// How wide `tab_button` draws a tab.
@@ -143,6 +158,14 @@ pub(super) fn tab_button(ui: &mut Ui, x: &mut f32, cy: f32, title: &str, count: 
 
 // MARK: - Change rows
 
+pub(super) fn change_selection(ui: &mut Ui, row: Rect, selected: bool) {
+    if selected {
+        let t = ui.theme;
+        let mark = Rect::new(row.x + t.s(6.0), row.y + t.s(4.0), t.s(3.0), row.h - t.s(8.0));
+        ui.round(mark, mark.w / 2.0, t.accent);
+    }
+}
+
 /// Where a click on a row landed besides selecting it.
 #[derive(Default)]
 pub(super) struct RowClicks {
@@ -168,7 +191,9 @@ pub(super) fn draw_change_row(
     let ticking = matches!(tick, Some((_, false)));
     let cy = rect.center().y;
     let gap = t.s(5.0);
-    let mut x = rect.x + row.depth as f32 * t.s(12.0) + t.s(6.0) + gap;
+    // Deep paths still leave room for a file name and its status in a narrow column.
+    let indent = (row.depth as f32 * t.s(13.0)).min((rect.w - t.s(190.0)).max(0.0));
+    let mut x = rect.x + indent + t.s(8.0) + gap;
     let right = rect.right() - t.s(14.0);
     let slot = t.s(12.0);
     let chevron = |ui: &mut Ui, x: &mut f32, clicks: &mut RowClicks| {
@@ -255,9 +280,14 @@ pub(super) fn draw_change_row(
             // The end of the row: the counts and the status letter.
             let letter_w = t.s(14.0);
             ui.label_with(Rect::new(right - letter_w, rect.y, letter_w, rect.h), change.kind.letter(), t.font_w(10.5, Weight::Bold), t.status(Some(change.kind)), Align::Center, Overflow::Clip);
-            let stats = components::stat_badge(ui, right - letter_w - t.s(4.0), cy, change.additions, change.deletions, 10.5);
+            let stats_right = right - letter_w - t.s(4.0);
+            let stats = if stats_right - x >= t.s(110.0) {
+                components::stat_badge(ui, stats_right, cy, change.additions, change.deletions, 10.5)
+            } else {
+                stats_right
+            };
             let end = stats - gap;
-            let font = t.font(12.5);
+            let font = t.font_w(12.5, Weight::Medium);
             let name = change.name();
             let w = ui.text_width(name, font).ceil().min((end - x).max(0.0));
             let layout = ui.label_with(Rect::new(x, rect.y, w + 1.0, rect.h), name, font, t.status(Some(change.kind)), Align::Left, Overflow::EllipsisMiddle);
@@ -404,14 +434,6 @@ fn changes_list(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut d
     let Some(p) = app.project(id) else { return };
     let has_changes = !p.changes().is_empty();
     let show_commit = has_changes || p.amend;
-    let column_h = rect.h;
-
-    if show_commit {
-        let h = commit_panel::height(app, ui, id, column_h);
-        let bottom = area.take_bottom(h.min(area.h));
-        commit_panel::commit_panel(app, vs, ui, platform, id, bottom, column_h, None);
-    }
-    let Some(p) = app.project(id) else { return };
     if let Some(operation) = p.status.operation {
         let h = t.s(52.0);
         let banner = area.take_top(h);
@@ -433,6 +455,12 @@ fn changes_list(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut d
                 app.focus_request = Some(ids::list());
             }
         }
+    }
+    if show_commit {
+        let column_h = area.h;
+        let h = commit_panel::height(app, ui, id, column_h);
+        let bottom = area.take_bottom(h.min(area.h));
+        commit_panel::commit_panel(app, vs, ui, platform, id, bottom, column_h, None);
     }
     let Some(p) = app.project(id) else { return };
     if let (Some(message), false) = (&p.error_message, has_changes) {
@@ -484,7 +512,8 @@ fn changes_list(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut d
     let row_h = t.s(24.0);
     let list_id = ids::list();
     let view = ListView::new(list_id, area, row_h, &row_ids, selected.as_deref()).multi(&multi).draggable();
-    let result = components::list(ui, vs.list(list_id.with(("changes", id))), view, |ui, i, r, _, _| {
+    let result = components::list(ui, vs.list(list_id.with(("changes", id))), view, |ui, i, r, selected, _| {
+        change_selection(ui, r, selected);
         draw_change_row(ui, list_id, &rows[i], i, r, flat, Some((ticks[i], staging)), &mut clicks);
     });
     hover_tip(ui, vs, area, row_h, &rows, list_id.with(("changes", id)), !staging);
@@ -1102,7 +1131,8 @@ fn comparison_list(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mu
     if on_disk {
         view = view.draggable();
     }
-    let result = components::list(ui, vs.list(memory), view, |ui, i, r, _, _| {
+    let result = components::list(ui, vs.list(memory), view, |ui, i, r, selected, _| {
+        change_selection(ui, r, selected);
         draw_change_row(ui, list_id, &rows[i], i, r, flat, None, &mut clicks);
     });
     hover_tip(ui, vs, area, row_h, &rows, memory, false);
@@ -1724,7 +1754,8 @@ pub(super) fn commit_detail(app: &mut App, vs: &mut ViewState, ui: &mut Ui, id: 
     let list_id = ids::log_files();
     let memory = list_id.with(("files", id));
     let view = ListView::new(list_id, area, row_h, &row_ids, selected.as_deref());
-    let result = components::list(ui, vs.list(memory), view, |ui, i, r, _, _| {
+    let result = components::list(ui, vs.list(memory), view, |ui, i, r, selected, _| {
+        change_selection(ui, r, selected);
         draw_change_row(ui, list_id, &rows[i], i, r, flat, None, &mut clicks);
     });
     // After the files, so that it takes the clicks on the line over their first row.

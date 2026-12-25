@@ -34,6 +34,8 @@ impl App {
             return;
         }
         self.restore_upper_panels();
+        self.navigation_collapsed = false;
+        self.files_tab = false;
         self.list_visible = true;
         self.focus_request = Some(ids::commit_message());
         if group.is_some() { return; }

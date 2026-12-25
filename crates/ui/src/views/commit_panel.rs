@@ -14,7 +14,8 @@ use crate::geom::{Color, Point, Rect};
 use crate::icons::Icon;
 use crate::paint::{Overflow, Weight};
 use crate::platform::Platform;
-use crate::text_field::FieldOutcome;
+use crate::text_field::{FieldOutcome, TextField};
+use crate::theme::Theme;
 use crate::ui::{Align, Id, Ui};
 use crate::widgets::{draw_checkbox, splitter, Check};
 
@@ -63,16 +64,70 @@ fn summary(app: &App, id: ProjectId) -> Option<Summary> {
 /// The narrowest the commit box gets beside the list (#43).
 pub const LEAST_WIDTH: f32 = 260.0;
 
-fn ceiling(column_h: f32) -> f32 {
-    COMMIT_BOX_RANGE.0.max(COMMIT_BOX_RANGE.1.min(column_h - 220.0))
+/// Reserve at least two rows of changes after accounting for the summary, margins and any warning.
+fn ceiling(t: &Theme, available: f32) -> f32 {
+    (available - t.s(64.0)).clamp(t.s(COMMIT_BOX_RANGE.0), t.s(COMMIT_BOX_RANGE.1))
 }
 
-/// The whole panel's height, for the list above to leave it room.
-pub fn height(app: &App, ui: &mut Ui, id: ProjectId, column_h: f32) -> f32 {
+/// Leave the list more room between edits. A multiline draft remains readable after it loses focus.
+pub(super) fn composer_height(t: &Theme, column_h: f32, editing_height: f32, focused: bool, message: &str, warning: bool) -> f32 {
+    let expanded = focused || message.contains('\n');
+    let height = if expanded { editing_height } else { COMMIT_BOX_RANGE.0 };
+    let notice = if warning { t.s(7.0) + t.s(30.0) } else { 0.0 };
+    let margins = t.s(7.0) * 2.0 + t.s(16.0) + notice + t.s(10.0);
+    margins + t.s(height).min(ceiling(t, column_h - margins))
+}
+
+pub fn height(app: &App, ui: &Ui, id: ProjectId, column_h: f32) -> f32 {
+    let Some(p) = app.project(id) else { return 0.0 };
+    let warning = p.amend && p.status.operation.is_none() && !p.amend_pushed_to.is_empty();
+    composer_height(ui.theme, column_h, app.settings.commit_box_height, ui.has_focus(ids::commit_message()), &p.commit_message.text, warning)
+}
+
+/// Drag from the visible edge, even when collapsed. Only a drag changes the saved editing height.
+pub(super) fn resize_composer(app: &mut App, ui: &mut Ui, rect: Rect, box_h: f32, column_h: f32) {
     let t = ui.theme;
-    let warning = summary(app, id).is_some_and(|s| s.warning.is_some());
-    let box_h = app.settings.commit_box_height.min(ceiling(column_h));
-    t.s(7.0) + t.s(16.0) + if warning { t.s(7.0) + t.s(30.0) } else { 0.0 } + t.s(7.0) + box_h + t.s(10.0)
+    let mut h = box_h;
+    let grip = Rect::new(rect.x, rect.y - 3.0, rect.w, 7.0);
+    let id = Id::new("split-commit");
+    if ui.is_hovered(id) || ui.st.is_active(id) {
+        ui.round(Rect::new(rect.center().x - t.s(16.0), rect.y - 1.0, t.s(32.0), 3.0), 1.5, t.text2);
+    }
+    let max = ceiling(t, column_h - (rect.h - box_h));
+    let end = splitter(ui, id, grip, false, &mut h, t.s(COMMIT_BOX_RANGE.0), max, -1.0);
+    if (h - box_h).abs() >= 0.5 {
+        app.settings.commit_box_height = h / t.scale;
+        ui.focus(ids::commit_message());
+        ui.request_repaint();
+    }
+    if end {
+        app.settings.save();
+    }
+}
+
+/// The project and group editors use the same text field and bottom-aligned action row.
+pub(super) fn message_box(ui: &mut Ui, platform: &mut dyn Platform, b: Rect, field: &mut TextField, placeholder: &str) -> (Rect, FieldOutcome) {
+    let t = ui.theme;
+    let id = ids::commit_message();
+    let back = ui.interact(Id::new("commit-box"), b);
+    let buttons = Rect::new(b.x + t.s(6.0), b.bottom() - t.s(32.0), b.w - t.s(12.0), t.s(26.0));
+    let text_rect = Rect::new(b.x + t.s(10.0), b.y + t.s(7.0), b.w - t.s(20.0), (buttons.y - b.y - t.s(10.0)).max(0.0));
+    let r = ui.interact(id, text_rect);
+    if back.pressed || r.pressed {
+        ui.focus(id);
+        ui.request_repaint();
+    }
+    let editing = ui.has_focus(id);
+    ui.round(b, t.s(8.0), t.chip);
+    let (stroke, color) = if editing { (1.5, t.accent) } else { (1.0, t.text3.alpha(0.32)) };
+    ui.painter.stroke_round_rect(b.inset(stroke / 2.0), t.s(8.0), stroke, color);
+    if r.hovered || r.dragging {
+        ui.set_cursor(crate::paint::CursorIcon::Text);
+    }
+    field.multiline = true;
+    let outcome = components::field_input(ui, platform, id, field);
+    field.draw_text(ui, id, text_rect, placeholder, t.font(12.5), editing, &r);
+    (buttons, outcome)
 }
 
 /// The commit box in `rect`, under the list (`column_h` being the list's whole height); or with `across` the list's whole
@@ -129,11 +184,11 @@ pub fn commit_panel(app: &mut App, _vs: &mut ViewState, ui: &mut Ui, platform: &
             _ => lf!("{n} files staged to commit", "已暂存 {n} 个文件，将提交"),
         }
     } else {
-        lf!("{n} of {changes} files to commit", "将提交 {n} / {changes} 个文件") + &in_part
+        lf!("{n} / {changes} selected", "已选 {n} / {changes} 个文件") + &in_part
     };
     let line = Rect::new(inner.x, y, inner.w, t.s(16.0));
     let stats = components::stat_badge(ui, line.right(), line.center().y, Some(s.added), Some(s.deleted), 11.0);
-    ui.label(Rect::new(line.x, line.y, (stats - t.s(8.0) - line.x).max(0.0), line.h), &text, t.font(11.0), t.text3);
+    ui.label(Rect::new(line.x, line.y, (stats - t.s(8.0) - line.x).max(0.0), line.h), &text, t.font(11.0), t.text2);
     y += line.h + t.s(7.0);
     if let Some(warning) = &s.warning {
         let icon = t.s(12.0);
@@ -149,73 +204,49 @@ pub fn commit_panel(app: &mut App, _vs: &mut ViewState, ui: &mut Ui, platform: &
         y += t.s(30.0) + t.s(7.0);
     }
 
-    // The message box, with the buttons inside it under the text.
-    let box_h = if across.is_some() { inner.bottom() - y } else { app.settings.commit_box_height.min(ceiling(column_h)) };
-    let b = Rect::new(inner.x, y, inner.w, box_h.min(inner.bottom() - y).max(t.s(40.0)));
-    let editing = ui.has_focus(ids::commit_message());
-    let back = ui.interact(Id::new("commit-box"), b);
-    ui.round(b, t.s(8.0), t.chip);
-    if editing {
-        ui.painter.stroke_round_rect(b.inset(0.75), t.s(8.0), 1.5, t.accent.alpha(0.7));
-    }
-    // A click on the box around the text, by the buttons, still means "write here".
-    if back.pressed {
-        ui.focus(ids::commit_message());
-    }
-    let buttons = Rect::new(b.x + t.s(6.0), b.bottom() - t.s(6.0) - t.s(24.0), b.w - t.s(12.0), t.s(24.0));
-    let text_rect = Rect::new(b.x + t.s(4.0) + t.s(6.0), b.y + t.s(5.0) + t.s(2.0), b.w - t.s(20.0), buttons.y - t.s(4.0) - b.y - t.s(7.0));
-    if let Some(p) = app.project_mut(id) {
-        if !p.commit_message.multiline {
-            p.commit_message.multiline = true;
-        }
-        let outcome = components::field_input(ui, platform, ids::commit_message(), &mut p.commit_message);
-        let r = ui.interact(ids::commit_message(), text_rect);
-        if r.pressed {
-            ui.focus(ids::commit_message());
-        }
-        if r.hovered {
-            ui.set_cursor(crate::paint::CursorIcon::Text);
-        }
-        p.commit_message.draw_text(ui, ids::commit_message(), text_rect, &l("Commit message", "提交说明"), t.font(12.5), editing, &r);
-        match outcome {
-            FieldOutcome::Submit => app.commit_current(false),
-            FieldOutcome::Cancel => app.focus_list(),
-            _ => {}
-        }
+    let b = Rect::new(inner.x, y, inner.w, (inner.bottom() - y).max(0.0));
+    let Some(p) = app.project_mut(id) else { return };
+    let (buttons, outcome) = message_box(ui, platform, b, &mut p.commit_message, &l("Commit message", "提交说明"));
+    match outcome {
+        FieldOutcome::Submit => app.commit_current(false),
+        FieldOutcome::Cancel => app.focus_list(),
+        _ => {}
     }
 
     let title = if s.operation == Some(RepoOperation::Merge) {
         l("Commit Merge", "提交合并")
     } else if s.amend {
-        l("Amend Commit", "修改提交")
+        lf!("Amend ({n})", "修改提交 ({n})")
     } else {
-        l("Commit", "提交")
+        lf!("Commit ({n})", "提交 ({n})")
     };
     let font = t.font_w(12.0, Weight::Semibold);
-    let spin = if committing { t.s(12.0) + t.s(6.0) } else { 0.0 };
+    let spin = if committing { t.s(18.0) } else { 0.0 };
     let tw = ui.text_width(&title, font).ceil();
-    // Commit, and joined to it a ▾ with the other ways to commit (#68): Commit and Push.
-    let chevron_w = t.s(20.0);
-    let ai_w = if s.operation.is_none() { t.s(4.0) + t.s(26.0) } else { 0.0 };
+    let chevron_w = t.s(22.0);
     let amend_shown = s.operation.is_none() && (!is_initial || raw_amend);
-    let amend_label = l("Amend", "修改上次提交");
+    let amend_label = if buttons.w < t.s(245.0) { l("Amend", "修改") } else { l("Amend", "修改上次提交") };
     let amend_font = t.font(11.5);
-    let amend_full = t.s(4.0) + t.s(16.0) + t.s(4.0) + ui.text_width(&amend_label, amend_font).ceil();
-    let w = t.s(22.0) + spin + tw;
+    let amend_full = t.s(20.0) + ui.text_width(&amend_label, amend_font).ceil();
+    let amend_min = if amend_shown { t.s(28.0) } else { 0.0 };
+    let ai_min = if s.operation.is_none() { t.s(30.0) } else { 0.0 };
+    let w = (t.s(16.0) + spin + tw).min((buttons.w - chevron_w - amend_min - ai_min).max(0.0));
     let pill = Rect::new(buttons.right() - w - chevron_w, buttons.y, w + chevron_w, buttons.h);
+    let named = amend_shown && amend_full + t.s(4.0) + ai_min <= pill.x - buttons.x;
+    let left = if named { amend_full + t.s(4.0) } else { amend_min };
+    let ai_w = if ai_min > 0.0 && pill.x - buttons.x - left >= t.s(50.0) { t.s(50.0) } else { ai_min };
     // Amend and taking back the last commit on the left, Commit on the right.
     let mut x = buttons.x;
     let cy = buttons.center().y;
     if amend_shown {
         let label = amend_label;
         let font = amend_font;
-        let named = amend_full <= pill.x - ai_w - t.s(6.0) - x;
         let w = if named { amend_full } else { t.s(24.0) };
         let area = Rect::new(x, buttons.y, w, buttons.h);
         let r = ui.interact(Id::new("amend"), area);
-        draw_checkbox(ui, Rect::new(x + t.s(4.0), buttons.y, t.s(16.0), buttons.h), if raw_amend { Check::On } else { Check::Off }, true, r.hovered);
+        draw_checkbox(ui, Rect::new(x + t.s(1.0), buttons.y, t.s(16.0), buttons.h), if raw_amend { Check::On } else { Check::Off }, true, r.hovered);
         if named {
-            ui.label_with(Rect::new(x + t.s(24.0), buttons.y, w - t.s(24.0) + 1.0, buttons.h), &label, font, t.text2, Align::Left, Overflow::Clip);
+            ui.label_with(Rect::new(x + t.s(20.0), buttons.y, w - t.s(20.0) + 1.0, buttons.h), &label, font, t.text2, Align::Left, Overflow::Clip);
         }
         let tip = l(
             "Replace the last commit with this one: its changes plus the ticked files, with this message",
@@ -232,7 +263,7 @@ pub fn commit_panel(app: &mut App, _vs: &mut ViewState, ui: &mut Ui, platform: &
     let cb = Rect::new(pill.x, buttons.y, w, buttons.h);
     let chevron = Rect::new(cb.right(), buttons.y, chevron_w, buttons.h);
     // Where the buttons on the right begin (the AI button sits left of Commit): Undo must stop short of them.
-    let free_right = cb.x - t.s(6.0) - if s.operation.is_none() { t.s(4.0) + t.s(26.0) } else { 0.0 };
+    let free_right = cb.x - t.s(4.0) - ai_w;
     // In a narrow column Undo shrinks to its arrow, and gives way altogether before it would run under the buttons.
     let undo_label = last.as_ref().map(|(hash, _)| lf!("Undo {hash}", "撤销 {hash}"));
     let undo_font = t.font(11.5);
@@ -268,11 +299,13 @@ pub fn commit_panel(app: &mut App, _vs: &mut ViewState, ui: &mut Ui, platform: &
     }
 
     if s.operation.is_none() {
-        generate_button(ui, app, MessageTarget::Project(id), buttons, cb.x - t.s(4.0));
+        let ai = Rect::new(cb.x - ai_w, buttons.y, ai_w - t.s(4.0), buttons.h);
+        generate_button(ui, app, MessageTarget::Project(id), ai);
     }
     let r = ui.interact(Id::new("commit-button"), cb);
     let more = ui.interact(Id::new("commit-more"), chevron);
-    ui.round(pill, t.s(6.0), t.accent.alpha(if s.can_commit { 1.0 } else { 0.38 }));
+    let ink = if s.can_commit { t.on_accent } else { t.text2 };
+    ui.round(pill, t.s(6.0), t.accent.alpha(if s.can_commit { 1.0 } else { 0.14 }));
     // Each half lightens on its own under the pointer.
     for (half, hovered) in [(cb, r.hovered), (chevron, more.hovered)] {
         if s.can_commit && hovered {
@@ -281,19 +314,19 @@ pub fn commit_panel(app: &mut App, _vs: &mut ViewState, ui: &mut Ui, platform: &
             ui.pop_clip();
         }
     }
-    ui.fill(Rect::new(chevron.x, cy - t.s(7.0), 1.0, t.s(14.0)), t.on_accent.alpha(0.35));
+    ui.fill(Rect::new(chevron.x, cy - t.s(7.0), 1.0, t.s(14.0)), ink.alpha(0.35));
     let icon = t.s(11.0);
-    ui.icon(Icon::ChevronDown, Rect::new(chevron.center().x - icon / 2.0, cy - icon / 2.0, icon, icon), t.on_accent);
+    ui.icon(Icon::ChevronDown, Rect::new(chevron.center().x - icon / 2.0, cy - icon / 2.0, icon, icon), ink);
     ui.tooltip(&more, &l("More ways to commit", "更多提交方式"));
     if more.clicked && s.can_commit {
         app.open_menu_from(pill, vec![MenuItem::new(l("Commit and Push…", "提交并推送…"), |app| app.commit_current(true)).shortcut(app.shortcut_label("git.commitPush"))]);
     }
-    let mut bx = cb.x + t.s(11.0);
+    let mut bx = cb.x + t.s(5.0);
     if committing {
-        components::spinner(ui, Point::new(bx + t.s(6.0), cy), t.s(6.0), t.on_accent);
+        components::spinner(ui, Point::new(bx + t.s(6.0), cy), t.s(6.0), ink);
         bx += spin;
     }
-    ui.label_with(Rect::new(bx, cb.y, tw + 1.0, cb.h), &title, font, t.on_accent, Align::Left, Overflow::Clip);
+    ui.label_with(Rect::new(bx, cb.y, (cb.right() - bx - t.s(5.0)).max(0.0), cb.h), &title, font, ink, Align::Center, Overflow::Ellipsis);
     let tip = if let Some(operation) = s.operation {
         if operation != RepoOperation::Merge {
             let command = operation.command();
@@ -334,28 +367,25 @@ pub fn commit_panel(app: &mut App, _vs: &mut ViewState, ui: &mut Ui, platform: &
         }
         return;
     }
-    // The line above the panel is the divider: dragging it up gives the message more room.
-    let mut h = app.settings.commit_box_height;
-    let grip = Rect::new(rect.x, rect.y - 3.0, rect.w, 7.0);
-    if splitter(ui, Id::new("split-commit"), grip, false, &mut h, COMMIT_BOX_RANGE.0, ceiling(column_h), -1.0) {
-        app.settings.save();
-    }
-    app.settings.commit_box_height = h;
+    resize_composer(app, ui, rect, b.h, column_h);
 }
 
-/// The wand beside Commit: the AI command writes the message for what would be committed (#35). While it runs, a
-/// spinner, which stops it when clicked. Drawn with its right edge at `right`.
-pub fn generate_button(ui: &mut Ui, app: &mut App, target: MessageTarget, buttons: Rect, right: f32) {
+/// The AI command writes a message for the selected changes. While running, clicking the spinner stops it.
+pub(super) fn generate_button(ui: &mut Ui, app: &mut App, target: MessageTarget, area: Rect) {
     let t = ui.theme;
-    let w = t.s(26.0);
-    let area = Rect::new(right - w, buttons.y, w, buttons.h);
     let r = ui.interact(Id::new("ai-generate"), area);
     let running = app.is_generating_message(&target);
-    if r.hovered {
-        ui.round(area, t.s(6.0), t.hover);
+    ui.round(area, t.s(6.0), t.accent.alpha(if r.hovered { 0.16 } else { 0.08 }));
+    let mut c = area.center();
+    let wide = area.w >= t.s(44.0);
+    if wide {
+        c.x = area.x + t.s(13.0);
+        let label = Rect::new(area.x + t.s(22.0), area.y, area.w - t.s(24.0), area.h);
+        ui.label_with(label, "AI", t.font_w(11.0, Weight::Semibold), t.accent, Align::Center, Overflow::Clip);
     }
-    let c = area.center();
-    if running && !r.hovered {
+    if !wide && !running {
+        ui.label_with(area, "AI", t.font_w(11.0, Weight::Semibold), t.accent, Align::Center, Overflow::Clip);
+    } else if running && !r.hovered {
         components::spinner(ui, c, t.s(6.0), t.text2);
     } else {
         let icon = t.s(if running { 11.0 } else { 14.0 });
@@ -370,8 +400,33 @@ pub fn generate_button(ui: &mut Ui, app: &mut App, target: MessageTarget, button
     } else {
         lf!("Generate the commit message with {name}", "用 {name} 生成提交说明")
     };
-    ui.tooltip(&r, &tip);
+    ui.tooltip(&r, &app.tip(tip, "git.generateMessage"));
     if r.clicked {
         app.generate_commit_message();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compact_message_expands_for_focus_and_multiline_drafts() {
+        let t = Theme::new(crate::theme_file::standard(), false, 13.0, 13.0);
+        let height = |focused, text| composer_height(&t, 400.0, 140.0, focused, text, false);
+        assert_eq!(height(false, ""), 104.0);
+        assert_eq!(height(false, "Subject"), 104.0);
+        assert_eq!(height(true, ""), 180.0);
+        assert_eq!(height(false, "Subject\n\nBody"), 180.0);
+    }
+
+    #[test]
+    fn resized_message_keeps_room_for_the_list_and_scales_with_the_ui() {
+        let t = Theme::new(crate::theme_file::standard(), true, 13.0, 13.0);
+        assert_eq!(composer_height(&t, 500.0, 220.0, true, "", false), 260.0);
+        assert_eq!(composer_height(&t, 500.0, 220.0, true, "", true), 297.0);
+        assert_eq!(composer_height(&t, 240.0, 220.0, true, "", true), 176.0);
+        let large = Theme::new(crate::theme_file::standard(), true, 26.0, 13.0);
+        assert_eq!(composer_height(&large, 1000.0, 220.0, true, "", false), 520.0);
     }
 }

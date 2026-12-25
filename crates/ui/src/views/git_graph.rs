@@ -126,8 +126,10 @@ fn graph_panel(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dy
     let panel = rect.w / t.scale.max(0.5);
     let compact = panel < 800.0;
     let (min_branches, min_details, min_commits) = if compact { (120.0, 166.0, 250.0) } else { (LEAST_BRANCHES, LEAST_DETAILS, LEAST_COMMITS) };
+    let hidden = app.settings.graph_branches_hidden;
+    let min_branches = if hidden { 0.0 } else { min_branches };
     let max_details = panel - min_branches - min_commits - 2.0;
-    let details = if compact {
+    let details = if app.git_graph.selected_commit_id.is_none() && !app.current_project().is_some_and(|p| p.scoped_history()) { None } else if compact || hidden {
         (app.settings.git_graph_details && max_details >= min_details).then(|| {
             app.settings.git_graph_details_width.unwrap_or((panel * 0.27).min(USUAL_DETAILS)).clamp(min_details, max_details)
         })
@@ -136,7 +138,7 @@ fn graph_panel(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dy
     };
     let rest = panel - details.map_or(0.0, |d| d + 1.0);
     let max_branches = if compact { (rest - min_commits - 1.0).max(min_branches) } else { most_branches(rest) };
-    let chosen = if compact {
+    let chosen = if hidden { 0.0 } else if compact {
         app.settings.git_graph_branches_width.unwrap_or((panel * 0.22).min(USUAL_BRANCHES)).clamp(min_branches, max_branches)
     } else {
         branches_width(app.settings.git_graph_branches_width, rest)
@@ -148,8 +150,10 @@ fn graph_panel(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dy
     let details_rect = details.map(|d| Rect::new(body.right() - t.s(d), body.y, t.s(d), body.h));
     let graph_right = details_rect.map_or(body.right(), |r| r.x - 1.0);
     let column = Rect::new(branches.right() + 1.0, body.y, graph_right - branches.right() - 1.0, body.h);
-    ui.clipped(branches, |ui| branch_list(app, vs, ui, platform, branches));
-    ui.vline(branches.right(), body.y, body.h, t.hairline);
+    if !hidden {
+        ui.clipped(branches, |ui| branch_list(app, vs, ui, platform, branches));
+        ui.vline(branches.right(), body.y, body.h, t.hairline);
+    }
     if !docked && app.popup.is_none() {
         return;
     }
@@ -209,19 +213,21 @@ fn graph_panel(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dy
     }
     // Over both lists' edges, so a drag on the line between them resizes rather than selects. The width is kept;
     // a double-click puts back the usual one.
-    let mut w = chosen;
-    let grip = Rect::new(branches.right() - 3.0, body.y, 7.0, body.h);
-    let split = Id::new("split-graph-branches");
-    let (ended, reset) = splitter_clicks(ui, split, grip, true, &mut w, min_branches, max_branches, 1.0 / t.scale.max(0.5));
-    if reset {
-        app.settings.git_graph_branches_width = None;
-        app.settings.save();
-    } else if w != chosen && ui.st.is_active(split) && (ui.mouse().x - ui.press_pos().x).abs() >= 1.0 {
-        // Only a drag that moved: a click on the line leaves the width as it was.
-        app.settings.git_graph_branches_width = Some(w);
-    }
-    if ended {
-        app.settings.save();
+    if !hidden {
+        let mut w = chosen;
+        let grip = Rect::new(branches.right() - 3.0, body.y, 7.0, body.h);
+        let split = Id::new("split-graph-branches");
+        let (ended, reset) = splitter_clicks(ui, split, grip, true, &mut w, min_branches, max_branches, 1.0 / t.scale.max(0.5));
+        if reset {
+            app.settings.git_graph_branches_width = None;
+            app.settings.save();
+        } else if w != chosen && ui.st.is_active(split) && (ui.mouse().x - ui.press_pos().x).abs() >= 1.0 {
+            // Only a drag that moved: a click on the line leaves the width as it was.
+            app.settings.git_graph_branches_width = Some(w);
+        }
+        if ended {
+            app.settings.save();
+        }
     }
     if let Some(bar) = bar { toolbar(app, ui, bar); }
 }
@@ -478,6 +484,15 @@ pub(super) fn hovered_row(ui: &mut Ui, vs: &mut ViewState, area: Rect, memory: I
 fn search_row(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, rect: Rect, details_fit: bool, scoped: Option<ProjectId>) {
     let t = ui.theme;
     let mut field = header_controls(ui, rect);
+    let toggle = field.take_left(t.s(26.0));
+    let hidden = app.settings.graph_branches_hidden;
+    let tip = if hidden { l("Show branches", "展开分支列表") } else { l("Hide branches", "收起分支列表") };
+    if icon_button(ui, Id::new("graph-branches-toggle"), toggle, Icon::PanelLeft, &tip, true, !hidden).clicked {
+        app.settings.graph_branches_hidden = !hidden;
+        app.settings.save();
+        ui.request_repaint();
+    }
+    field.take_left(t.s(4.0));
     let b = field.take_right(t.s(26.0));
     field.take_right(t.s(2.0));
     let who = field.take_right(t.s(26.0));
@@ -997,50 +1012,123 @@ pub fn draw_lanes(ui: &mut Ui, row: &GraphRow, inset: f32, rect: Rect, backgroun
 
 // MARK: - Footer
 
-/// Five fixed targets on the right. Sync controls grow from the left as counts change.
+/// Put both tool tabs on the same edge, including when the dock is closed.
 pub(super) fn status(app: &mut App, ui: &mut Ui, mut rect: Rect) {
     let t = ui.theme;
     let cy = rect.center().y;
+    let available = app.current_project().is_some() && !app.needs_missing_git();
+    let graph = available && app.settings.graph_visible;
+    let terminal = app.terminals.visible;
+    let maximized = app.tools_maximized || app.terminals.maximized;
+    let compact = rect.w < t.s(850.0);
     rect.take_right(t.s(6.0));
     let mut next = || {
         let slot = rect.take_right(t.s(30.0));
         Rect::new(slot.x + t.s(2.0), cy - t.s(12.0), t.s(26.0), t.s(24.0))
     };
-    let available = app.current_project().is_some() && !app.needs_missing_git();
-    let graph = available && app.settings.graph_visible;
-    let terminal = app.terminals.visible;
-    let maximized = app.tools_maximized || app.terminals.maximized;
     let (icon, tip) = if maximized {
         (Icon::ArrowMinimize, l("Restore panels", "还原布局"))
     } else {
-        (Icon::ArrowMaximize, l("Maximize bottom panel", "最大化下方工具栏"))
+        (Icon::ArrowMaximize, l("Maximize bottom panel", "最大化下方面板"))
     };
-    if icon_button(ui, Id::new("bottom-maximize"), next(), icon, &app.tip(tip, "view.toolsMaximize"), graph || terminal, maximized).clicked {
+    if available && icon_button(ui, Id::new("bottom-maximize"), next(), icon, &app.tip(tip, "view.toolsMaximize"), graph || terminal, maximized).clicked {
         app.toggle_tools_maximized();
     }
-    let label = if terminal { l("Hide terminal", "隐藏终端") } else { l("Show terminal", "显示终端") };
-    let button = next();
-    if icon_button(ui, Id::new("bottom-terminal"), button, Icon::WindowConsole, &app.tip(label, "view.terminal"), available && app.has_terminal(), terminal).clicked {
-        app.toggle_terminal();
+    if available && app.has_terminal() {
+        let split = !app.tabbed_dock;
+        let mode = icon_button(ui, Id::new("dock-mode"), next(), Icon::SplitVertical,
+            &l("Bottom panel layout", "下方面板布局"), true, split && graph && terminal);
+        if mode.clicked {
+            let mut items = Vec::new();
+            for (value, name) in [(None, l("Adaptive", "自适应")), (Some(false), l("Tabs", "标签切换")), (Some(true), l("Side by side", "左右分屏"))] {
+                items.push(MenuItem::new(name, move |app| {
+                    app.settings.dock_split = value;
+                    app.history_tab = app.settings.graph_visible && !app.terminal_has_focus();
+                    app.settings.save();
+                }).checked(app.settings.dock_split == value));
+            }
+            app.open_menu(ui.mouse(), items);
+        }
     }
-    if !terminal && app.selected.is_some_and(|id| app.terminals.needs_attention(id)) {
-        super::layout_switches::attention_dot(ui, button);
+    if available {
+        let graph_on = app.panel_active(crate::layout::Region::Graph);
+        let terminal_on = app.panel_active(crate::layout::Region::Terminal);
+        let mut label = l("Terminal", "终端");
+        let count = app.terminal_tabs().len();
+        if count > 0 { label.push_str(&format!(" {count}")); }
+        for (key, icon, name, on) in [
+            ("view.terminal", Icon::WindowConsole, label, terminal_on),
+            ("view.log", Icon::BranchFork, l("History", "提交历史"), graph_on),
+        ] {
+            let shell = key == "view.terminal";
+            if shell && !app.has_terminal() { continue; }
+            let font = t.font_w(12.0, Weight::Medium);
+            let w = if compact { t.s(30.0) } else { t.s(34.0) + ui.text_width(&name, font).ceil() };
+            let tab = rect.take_right(w);
+            let hit = ui.interact(Id::new(key), tab);
+            let color = if on { t.accent } else if hit.hovered { t.text } else { t.text2 };
+            if hit.hovered { ui.round(tab.inset(t.s(2.0)), t.s(4.0), t.hover); }
+            if on { ui.fill(Rect::new(tab.x + t.s(5.0), tab.y, tab.w - t.s(10.0), t.s(2.0)), t.accent); }
+            ui.icon(icon, Rect::new(tab.x + t.s(8.0), cy - t.s(7.0), t.s(14.0), t.s(14.0)), color);
+            if !compact { ui.label(tab.inset_by(t.s(27.0), 0.0, 0.0, 0.0), &name, font, color); }
+            if shell && !on && app.selected.is_some_and(|id| app.terminals.needs_attention(id)) {
+                super::layout_switches::attention_dot(ui, tab);
+            }
+            ui.tooltip(&hit, &app.tip(name, key));
+            if hit.clicked {
+                if shell { app.toggle_terminal(); } else { app.toggle_graph_panel(); }
+            }
+        }
+        rect.take_right(t.s(6.0));
+        ui.vline(rect.right(), cy - t.s(7.0), t.s(14.0), t.border);
+        rect.take_right(t.s(5.0));
     }
-    let label = if graph { l("Hide commit graph", "隐藏提交树") } else { l("Show commit graph", "显示提交树") };
-    if icon_button(ui, Id::new("bottom-graph"), next(), Icon::BranchFork, &app.tip(label, "view.log"), available, graph).clicked {
-        app.toggle_graph_panel();
-    }
-    if icon_button(ui, Id::new("footer-keymap"), next(), Icon::Keyboard, &app.tip(l("Keymap", "快捷键"), "help.keymap"), true, false).clicked {
-        app.present(Popup::Keymap);
-    }
-    if icon_button(ui, Id::new("footer-settings"), next(), Icon::Settings, &app.tip(l("Settings", "设置"), "app.settings"), true, false).clicked {
-        app.present(Popup::Settings);
+    for (key, icon, title, popup) in [
+        ("help.keymap", Icon::Keyboard, l("Keymap", "快捷键"), Popup::Keymap),
+        ("app.settings", Icon::Settings, l("Settings", "设置"), Popup::Settings),
+    ] {
+        if icon_button(ui, Id::new(key), rect.take_right(t.s(30.0)).inset_xy(t.s(2.0), t.s(3.0)), icon, &app.tip(title, key), true, false).clicked {
+            app.present(popup);
+        }
     }
     if available {
         rect.take_left(t.s(6.0));
         ui.clipped(rect, |ui| status_actions(app, ui, &mut rect));
+        let n = app.current_project().map_or(0, |p| p.changed_files().len());
+        if n > 0 && rect.w >= t.s(212.0) {
+            ui.vline(rect.x, cy - t.s(7.0), t.s(14.0), t.border);
+            rect.take_left(t.s(12.0));
+            let label = if n == 1 { l("1 change", "1 项变更") } else { lf!("{n} changes", "{n} 项变更") };
+            ui.label(rect.take_left(t.s(95.0)), &label, t.font(11.5), t.text2);
+        }
+        if rect.w >= t.s(270.0) && app.viewer_visible && !maximized {
+            file_status(app, ui, rect.take_right(t.s(230.0)));
+        }
     }
     super::sidebar::update_status(app, ui, rect);
+}
+
+fn file_status(app: &App, ui: &mut Ui, area: Rect) {
+    use crate::core::text_codec::Encoding;
+    let canvas = &app.viewer.canvas;
+    let Some(doc) = canvas.document() else { return };
+    let Some(edit) = &doc.editing else { return };
+    let encoding = match edit.format.encoding {
+        Encoding::Utf8 if edit.format.bom => "UTF-8 BOM",
+        Encoding::Utf8 => "UTF-8",
+        Encoding::Utf16LittleEndian => "UTF-16 LE",
+        Encoding::Utf16BigEndian => "UTF-16 BE",
+        Encoding::Gb18030 => "GB18030",
+    };
+    let newline = match edit.format.newline { "\r\n" => "CRLF", "\r" => "CR", _ => "LF" };
+    let mut status = format!("{encoding}    {newline}   ");
+    if let Some(sel) = canvas.edit_selection() {
+        let p = sel.head;
+        let row = p.row + 1;
+        let col = doc.right.lines().get(p.row).and_then(|line| line.get(..p.column)).map_or(1, |s| s.chars().count() + 1);
+        status.insert_str(0, &lf!("Ln {row}, Col {col}     ", "第 {row} 行，第 {col} 列     "));
+    }
+    ui.label_with(area, &status, ui.theme.font(11.5), ui.theme.text2, Align::Right, Overflow::Ellipsis);
 }
 
 fn status_actions(app: &mut App, ui: &mut Ui, rect: &mut Rect) {
@@ -1088,21 +1176,21 @@ fn status_actions(app: &mut App, ui: &mut Ui, rect: &mut Rect) {
         let slot = rect.take_left(width);
         if activity.is_some() { continue; }
         let r = Rect::new(slot.x, cy - t.s(11.0), slot.w, t.s(22.0));
-        if status_button(ui, Id::new("status-action").with(i), r, icon, &title, &tip) {
+        if status_button(ui, Id::new("status-action").with(i), r, icon, &title, &tip, count > 0) {
             run(app);
             return;
         }
     }
 }
 
-fn status_button(ui: &mut Ui, id: Id, rect: Rect, icon: Icon, title: &str, tip: &str) -> bool {
+fn status_button(ui: &mut Ui, id: Id, rect: Rect, icon: Icon, title: &str, tip: &str, pending: bool) -> bool {
     let t = ui.theme;
     let font = t.font_w(11.5, Weight::Medium);
     let hit = ui.interact(id, rect.inset_xy(t.s(1.0), 0.0));
     if hit.hovered {
         ui.round(hit.rect, t.s(5.0), t.hover);
     }
-    let color = if hit.hovered { t.text } else { t.text2 };
+    let color = if pending { t.accent } else if hit.hovered { t.text } else { t.text2 };
     ui.icon(icon, Rect::new(rect.x + t.s(5.0), rect.center().y - t.s(6.0), t.s(12.0), t.s(12.0)), color);
     let text = rect.inset_by(t.s(20.0), 0.0, t.s(2.0), 0.0);
     ui.label_with(text, title, font, color, Align::Left, Overflow::Ellipsis);

@@ -334,8 +334,7 @@ impl TextLayout for Shared {
 /// Cascadia's Powerline cuts: the faces with the icons shell prompts such as oh-my-posh and Starship draw from the
 /// Private Use Area (#117), and the place in which to try them, if one. Mono cuts come first, as they keep an icon to
 /// the one cell the terminal gives it.
-fn icon_family_rank(name: &str) -> Option<u8> {
-    let lower = name.to_lowercase();
+fn icon_family_rank(lower: &str) -> Option<u8> {
     let last = lower.rsplit(' ').next().unwrap_or("");
     if lower.contains("nerd font mono") || last == "nfm" {
         Some(0)
@@ -350,15 +349,23 @@ fn icon_family_rank(name: &str) -> Option<u8> {
     }
 }
 
-pub fn ordered_icon_families(names: Vec<String>) -> Vec<String> {
-    let mut found: Vec<(u8, String)> = names
+pub fn ordered_icon_families<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    // Only the ASCII markers above are case-insensitive. Reuse the same
+    // scratch space for every family and own just the matching names.
+    let mut lower = String::new();
+    let mut found: Vec<_> = names
         .into_iter()
-        .filter_map(|n| icon_family_rank(&n).map(|r| (r, n)))
+        .filter_map(|name| {
+            lower.clear();
+            lower.push_str(name);
+            lower.make_ascii_lowercase();
+            icon_family_rank(&lower).map(|rank| (rank, name))
+        })
         .collect();
     found.sort_by(|a, b| {
         a.0.cmp(&b.0)
             .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
     });
     found.dedup_by(|a, b| a.1 == b.1);
-    found.into_iter().map(|(_, n)| n).collect()
+    found.into_iter().map(|(_, n)| n.to_owned()).collect()
 }

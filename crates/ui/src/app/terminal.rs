@@ -345,7 +345,7 @@ impl App {
     }
 
     pub fn toggle_terminal(&mut self) {
-        if self.terminals.visible {
+        if self.panel_active(crate::layout::Region::Terminal) {
             self.hide_terminals();
         } else {
             self.focus_terminal();
@@ -509,6 +509,7 @@ impl App {
         let Some(s) = self.terminals.session_mut(id) else { return };
         s.needs_attention = false;
         self.picked_terminal(id);
+        self.history_tab = false;
         self.focus_request = Some(ids::terminal(id));
     }
 
@@ -946,7 +947,7 @@ impl App {
 
     /// Which program each tab is running, checked only while the panel, which lists them all, is on screen.
     pub fn poll_terminals(&mut self, platform: &mut dyn Platform) {
-        if !self.terminals.visible || self.terminals.sessions.is_empty() {
+        if !self.panel_active(crate::layout::Region::Terminal) || self.terminals.sessions.is_empty() {
             self.terminals.next_poll = None;
             return;
         }

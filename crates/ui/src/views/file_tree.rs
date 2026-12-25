@@ -18,7 +18,7 @@ use crate::text_field::FieldOutcome;
 use crate::ui::{Align, Id, Ui};
 use crate::widgets::icon_button;
 
-const ROW_HEIGHT: f32 = 22.0;
+const ROW_HEIGHT: f32 = 26.0;
 const LEADING: f32 = 8.0;
 
 pub fn file_tree(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn Platform, rect: Rect) {
@@ -151,7 +151,10 @@ pub fn file_tree(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut 
     }
 
     let view = ListView::new(ids::tree(), area, row_h, &row_ids, selected.as_deref()).center(center).draggable();
-    let result = components::list(ui, vs.list(list_key), view, |ui, i, rect, _selected, _focused| {
+    let result = components::list(ui, vs.list(list_key), view, |ui, i, rect, selected, _focused| {
+        if selected {
+            ui.round(Rect::new(rect.x, rect.y + t.s(4.0), t.s(2.0), rect.h - t.s(8.0)), 1.0, t.accent);
+        }
         let row = &rows[i];
         let guide_level = guide.as_ref().and_then(|(level, prefix)| (row.depth > *level && row.path.starts_with(prefix.as_str())).then_some(*level));
         draw_row(ui, row, rect, indent, filtering, guide_level, flash.as_deref() == Some(row.id.as_str()), on_screen.as_deref() == Some(row.id.as_str()));

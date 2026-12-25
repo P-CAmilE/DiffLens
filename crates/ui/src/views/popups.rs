@@ -1317,12 +1317,13 @@ fn settings(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn P
             }
             SettingsSection::Viewer => {
                 let r = row(ui, &mut y, &l("Default view", "默认视图"));
-                let titles = vec![l("Side-by-side", "并排"), l("Unified", "合并")];
-                let current = usize::from(app.settings.unified);
+                let titles = vec![l("Auto", "自动"), l("Split", "并排"), l("Unified", "合并")];
+                let current = if app.settings.manual_diff_mode { 1 + usize::from(app.settings.unified) } else { 0 };
                 if let Some(i) = segmented(ui, Id::new("set-view"), Rect::new(r.right() - control_w, r.y, control_w, r.h), &titles, current) {
-                    if (i == 1) != app.settings.unified {
-                        app.toggle_unified();
-                    }
+                    app.settings.manual_diff_mode = i != 0;
+                    app.settings.unified = i == 2;
+                    app.settings.save();
+                    ui.request_repaint();
                 }
 
                 // The title is longer than most: it takes the room the stepper leaves.

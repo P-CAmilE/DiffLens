@@ -21,7 +21,7 @@ pub struct CanvasColors {
     pub gutter_text: Color,
     pub gutter_text_strong: Color,
     pub syntax: [Color; TokenKind::COUNT],
-    // Side by side follows the IDE convention: blue = modified, green = inserted, grey = deleted.
+    // Change indicators and connecting curves in the split view.
     pub modified: Color,
     pub modified_word: Color,
     pub modified_mark: Color,
@@ -31,7 +31,7 @@ pub struct CanvasColors {
     pub deleted: Color,
     pub deleted_word: Color,
     pub deleted_mark: Color,
-    // The unified view uses the universal red/green.
+    // Added and removed lines in both views.
     pub removed_line: Color,
     pub removed_word: Color,
     pub removed_mark: Color,
@@ -141,7 +141,7 @@ pub struct Theme {
     pub text2: Color,
     pub text3: Color,
     pub accent: Color,
-    /// Text and icons on `accent`: white in DiffCode's own scheme, dark on Dracula's light purple.
+    /// Text and icons on the accent background.
     pub on_accent: Color,
     pub hover: Color,
     pub pressed: Color,
@@ -170,12 +170,12 @@ pub const BASE_UI_SIZE: f32 = 13.0;
 impl Theme {
     /// The continuous surface behind the title, the five panels and the footer.
     pub fn workspace_background(&self) -> Color {
-        if self.dark { self.sidebar.lerp(Color::BLACK, 0.14) } else { self.sidebar.lerp(self.panel, 0.14) }
+        self.sidebar.lerp(self.border, if self.dark { 0.02 } else { 0.14 })
     }
 
     /// Panel masks, floating surfaces, and their shadows follow the same scale.
     pub fn panel_radius(&self) -> f32 {
-        self.s(4.0)
+        self.s(5.0)
     }
 
     /// A prominent scroll bar's thumb: the faint `base` made strong enough to see at a glance, whatever the scheme.
@@ -285,7 +285,7 @@ mod tests {
     fn each_scheme_has_a_light_and_a_dark_side() {
         let theme = |key: &str, dark| Theme::new(builtin(key).unwrap(), dark, 13.0, 13.0);
         assert_eq!(theme("default", false).window, Color::hex(0xFFFFFF));
-        assert_eq!(theme("default", true).window, Color::hex(0x242529));
+        assert_eq!(theme("default", true).window, Color::hex(0x191C21));
         let (light, dark) = (theme("solarized", false), theme("solarized", true));
         assert_eq!(light.window, Color::hex(0xFDF6E3), "base3");
         assert_eq!(dark.window, Color::hex(0x002B36), "base03");
@@ -306,7 +306,7 @@ mod tests {
         assert_eq!(dark.canvas.text, Color::hex(0x839496), "base0");
         assert_eq!(light.canvas.token(TokenKind::Keyword), Color::hex(0x859900), "keywords are green");
         assert_eq!(theme("default", false).canvas.removed_mark, Color::hex(0xE5534B));
-        assert_eq!(theme("default", true).on_accent, Color::WHITE);
+        assert_eq!(theme("default", true).on_accent, Color::hex(0x12213D));
         // Dracula's light purple takes dark text; Alucard's dark purple light text.
         assert_eq!(theme("dracula", true).on_accent, Color::hex(0x282A36));
         assert_eq!(theme("dracula", false).on_accent, Color::hex(0xFFFBEB));

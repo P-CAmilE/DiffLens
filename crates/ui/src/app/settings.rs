@@ -22,7 +22,7 @@ pub const FOLD_CONTEXT_RANGE: (usize, usize) = (0, 20);
 /// The sidebar holds the project list and the file tree, so it may grow wider than a plain list.
 pub const SIDEBAR_RANGE: (f32, f32) = (200.0, 480.0);
 /// The commit message box with its button row; dragged by the line above it.
-pub const COMMIT_BOX_RANGE: (f32, f32) = (96.0, 640.0);
+pub const COMMIT_BOX_RANGE: (f32, f32) = (64.0, 640.0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Appearance {
@@ -304,6 +304,13 @@ pub struct Settings {
     /// The cursor's shape in terminals, unless the program there chooses one (#121).
     pub terminal_cursor: TerminalCursor,
     pub unified: bool,
+    pub manual_diff_mode: bool,
+    pub pinned_diff_tools: Vec<String>,
+    pub combined_width: Option<f32>,
+    /// None follows the available width, true keeps both lower tools side by side.
+    pub dock_split: Option<bool>,
+    pub graph_branches_hidden: bool,
+    pub recent_projects: Vec<PathBuf>,
     /// Soft-wrap long lines in the viewer instead of scrolling sideways.
     pub wrap_lines: bool,
     /// How a Markdown file opens (#42), and how a comparison of one does: each keeps the view last picked for it.
@@ -454,8 +461,8 @@ fn values<'a>(groups: &'a [(String, Vec<String>)], key: &str) -> &'a [String] {
 }
 
 /// What a window of one folder's repositories never writes.
-const MAIN_WINDOW_KEYS: [&str; 9] =
-    ["project", "selectedProject", "collapsed", "group", "inactive", "inactiveFolded", "window", "terminalTab", "terminalTabsSaved"];
+const MAIN_WINDOW_KEYS: [&str; 10] =
+    ["project", "recentProject", "selectedProject", "collapsed", "group", "inactive", "inactiveFolded", "window", "terminalTab", "terminalTabsSaved"];
 
 /// A terminal tab to open again when DiffLens starts (#88): the project it belongs to (its folder; empty for a tab of
 /// the home folder), the folder it was opened in, and whether it was the one last used there. One divided into panes
@@ -515,6 +522,12 @@ impl Default for Settings {
             terminal_font: None,
             terminal_cursor: TerminalCursor::Block,
             unified: false,
+            manual_diff_mode: false,
+            pinned_diff_tools: Vec::new(),
+            combined_width: None,
+            dock_split: None,
+            graph_branches_hidden: false,
+            recent_projects: Vec::new(),
             wrap_lines: false,
             markdown_file_view: MarkdownMode::Rendered,
             markdown_diff_view: MarkdownMode::Source,
@@ -623,6 +636,8 @@ impl Settings {
             let (k, v) = (k.trim(), v.trim());
             match k {
                 "project" => s.projects.push(PathBuf::from(v)),
+                "recentProject" if s.recent_projects.len() < 6 => s.recent_projects.push(PathBuf::from(v)),
+                "pinnedDiffTool" if matches!(v, "annotate" | "fold" | "wrap" | "whitespace") => s.pinned_diff_tools.push(v.to_owned()),
                 "collapsed" => s.collapsed.push(PathBuf::from(v)),
                 "group" => s.groups.push(PathBuf::from(v)),
                 "inactive" => s.inactive.push(PathBuf::from(v)),
@@ -685,6 +700,10 @@ impl Settings {
         s.terminal_font = name("terminalFont");
         s.terminal_cursor = map.get("terminalCursor").and_then(|v| TerminalCursor::from_key(v)).unwrap_or(TerminalCursor::Block);
         s.unified = b("unified").unwrap_or(false);
+        s.manual_diff_mode = b("manualDiffMode").unwrap_or(s.unified);
+        s.combined_width = f("combinedWidth").map(|v| v.clamp(236.0, 620.0));
+        s.dock_split = b("dockSplit");
+        s.graph_branches_hidden = b("graphBranchesHidden").unwrap_or(false);
         s.wrap_lines = b("wrapLines").unwrap_or(false);
         let view = |k: &str| map.get(k).and_then(|v| MarkdownMode::named(v));
         s.markdown_file_view = view("markdownFileView").unwrap_or(MarkdownMode::Rendered);
@@ -827,6 +846,12 @@ impl Settings {
         }
         put("terminalCursor", self.terminal_cursor.key().into());
         put("unified", self.unified.to_string());
+        put("manualDiffMode", self.manual_diff_mode.to_string());
+        if let Some(width) = self.combined_width { put("combinedWidth", width.to_string()); }
+        if let Some(split) = self.dock_split { put("dockSplit", split.to_string()); }
+        put("graphBranchesHidden", self.graph_branches_hidden.to_string());
+        for key in &self.pinned_diff_tools { put("pinnedDiffTool", key.clone()); }
+        for path in &self.recent_projects { put("recentProject", path.display().to_string()); }
         put("wrapLines", self.wrap_lines.to_string());
         put("markdownFileView", self.markdown_file_view.name().to_string());
         put("markdownDiffView", self.markdown_diff_view.name().to_string());
@@ -1071,6 +1096,12 @@ mod tests {
         s.author_avatars = AuthorAvatars::Letters;
         s.light_scheme = "custom:My Theme".into();
         s.unified = true;
+        s.manual_diff_mode = true;
+        s.combined_width = Some(300.0);
+        s.dock_split = Some(false);
+        s.graph_branches_hidden = true;
+        s.pinned_diff_tools = vec!["wrap".into(), "annotate".into()];
+        s.recent_projects = vec![PathBuf::from("D:/work/project name")];
         s.wrap_lines = true;
         s.fold_unchanged = true;
         s.fold_context = 5;

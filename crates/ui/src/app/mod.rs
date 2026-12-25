@@ -307,6 +307,14 @@ pub struct App {
     pub graph_under_dialog: bool,
     pub sidebar_visible: bool,
     pub list_visible: bool,
+    /// The tab choices are independent of the user's panel visibility and divider sizes.
+    pub files_tab: bool,
+    pub combined_sidebar: bool,
+    pub navigation_collapsed: bool,
+    preview_restore: Option<crate::layout::Preset>,
+    pub history_tab: bool,
+    pub tabbed_dock: bool,
+    pub cloning: bool,
     changes_present: Option<bool>,
     /// Whether a viewer is available in this window.
     pub viewer_visible: bool,
@@ -450,6 +458,13 @@ impl App {
             graph_under_dialog: false,
             sidebar_visible,
             list_visible,
+            files_tab: false,
+            combined_sidebar: false,
+            navigation_collapsed: false,
+            preview_restore: None,
+            history_tab: false,
+            tabbed_dock: false,
+            cloning: false,
             changes_present: None,
             viewer_visible,
             tools_maximized: false,
@@ -721,6 +736,11 @@ impl App {
         if self.single.is_some() {
             return;
         }
+        if let Some(path) = self.current_project().filter(|p| !p.is_derived && !crate::core::ssh::is_remote(&p.url)).map(|p| p.url.clone()) {
+            self.settings.recent_projects.retain(|p| !same_path(p, &path));
+            self.settings.recent_projects.insert(0, path);
+            self.settings.recent_projects.truncate(6);
+        }
         // Work trees listed by git are not the user's list: they come back from git.
         self.settings.projects = self.projects.iter().filter(|p| !p.is_derived).map(|p| p.url.clone()).collect();
         self.settings.selected_project = self.current_project().map(|p| p.url.clone());
@@ -821,6 +841,7 @@ impl App {
                 if browsing && self.sidebar_visible {
                     self.focus_tree();
                 } else if log && self.settings.graph_visible {
+                    self.history_tab = true;
                     self.focus_request = Some(if self.settings.git_graph_details { ids::log_files() } else { ids::graph() });
                 } else if self.list_visible {
                     self.focus_list();
@@ -883,6 +904,51 @@ impl App {
     }
 
     // MARK: Projects
+
+    pub fn present_clone(&mut self) {
+        if self.cloning {
+            self.show_toast(l("Cloning repository…", "正在克隆仓库…"));
+            return;
+        }
+        let request = DialogRequest::new(dialog::DialogStyle::Info, crate::icons::Icon::ArrowDownload,
+            l("Clone repository", "克隆仓库"), l("Choose folder…", "选择文件夹…"))
+            .message(l("Enter a repository URL. Git will create a new folder inside the location you choose.",
+                "输入仓库地址。Git 会在选定的位置创建仓库目录。"))
+            .with_input("https://…", "", |text| {
+                clone_folder(text.trim()).is_none().then(|| l(
+                    "Enter an HTTPS or SSH repository URL without a password or token",
+                    "请输入不含密码或令牌的 HTTPS 或 SSH 仓库地址"))
+            })
+            .answer(|app, answer| {
+                let url = answer.text.trim().to_owned();
+                let Some(name) = clone_folder(&url).map(str::to_owned) else { return };
+                app.requests.push(PlatformRequest::PickFolder {
+                    title: l("Choose a parent folder for the clone", "选择克隆仓库的父目录"),
+                    then: Box::new(move |app, parent| {
+                        let destination = parent.join(&name);
+                        if destination.symlink_metadata().is_ok() {
+                            app.show_toast(l("A folder with that name already exists", "目标文件夹已存在"));
+                            return;
+                        }
+                        app.cloning = true;
+                        app.show_toast(l("Cloning repository…", "正在克隆仓库…"));
+                        app.jobs.spawn(move || {
+                            git::cmd(&parent, ["clone", "--", &url, &name])
+                                .env("GIT_ALLOW_PROTOCOL", "https:ssh")
+                                .env("GIT_TERMINAL_PROMPT", "0")
+                                .run()
+                        }, move |app, result| {
+                            app.cloning = false;
+                            match result {
+                                Ok(_) => app.add_projects(vec![destination]),
+                                Err(err) => app.show_failure_text(l("Clone failed", "克隆失败"), err.message()),
+                            }
+                        });
+                    }),
+                });
+            });
+        self.ask(request);
+    }
 
     pub fn present_add_project(&mut self) {
         self.requests.push(PlatformRequest::PickProjects {
@@ -2340,7 +2406,8 @@ impl App {
     }
 
     pub fn toggle_unified(&mut self) {
-        self.settings.unified = !self.settings.unified;
+        self.settings.manual_diff_mode = true;
+        self.settings.unified = !self.viewer.unified;
         self.settings.save();
         self.viewer.set_unified(self.settings.unified);
     }
@@ -2403,7 +2470,9 @@ impl App {
         if self.current_project().is_none() { return; }
         let covered = self.tools_maximized || self.terminals.maximized;
         self.restore_upper_panels();
-        if self.list_visible && !covered {
+        if self.combined_sidebar && !covered && !self.navigation_collapsed && self.list_visible && !self.files_tab && self.viewer_visible {
+            self.toggle_navigation();
+        } else if self.list_visible && !covered && !self.combined_sidebar {
             self.list_visible = false;
             self.focus_after_hiding();
         } else {
@@ -2414,6 +2483,14 @@ impl App {
     pub fn toggle_file_tree(&mut self) {
         let covered = self.tools_maximized || self.terminals.maximized;
         self.restore_upper_panels();
+        if self.combined_sidebar {
+            if !covered && !self.navigation_collapsed && (self.files_tab || !self.list_visible) && self.viewer_visible {
+                self.toggle_navigation();
+            } else {
+                self.focus_tree();
+            }
+            return;
+        }
         if self.sidebar_visible && !covered {
             self.sidebar_visible = false;
             if self.keyboard_region() == Some(crate::layout::Region::Sidebar) {
@@ -2425,7 +2502,18 @@ impl App {
         self.remember_parts();
     }
 
+    pub fn toggle_navigation(&mut self) {
+        if self.navigation_collapsed {
+            if self.files_tab || !self.list_visible { self.focus_tree(); } else { self.focus_list(); }
+        } else {
+            self.navigation_collapsed = true;
+            self.focus_viewer();
+        }
+    }
+
     pub fn focus_tree(&mut self) {
+        self.navigation_collapsed = false;
+        self.files_tab = true;
         self.restore_upper_panels();
         self.sidebar_visible = true;
         if let Some(p) = self.current_project_mut() {
@@ -2436,6 +2524,8 @@ impl App {
     }
 
     pub fn focus_list(&mut self) {
+        self.navigation_collapsed = false;
+        self.files_tab = false;
         self.tools_maximized = false;
         self.list_visible = true;
         self.focus_request = Some(ids::list());
@@ -2888,6 +2978,30 @@ pub fn group_name(folder: &Path) -> String {
     folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.display().to_string())
 }
 
+/// One child of the chosen folder. Keep credentials out of the stored remote URL.
+fn clone_folder(url: &str) -> Option<&str> {
+    if url.contains(['\\', '?', '#']) || url.chars().any(|c| c.is_control() || c.is_whitespace()) { return None; }
+    let (host, path) = if let Some(rest) = url.strip_prefix("https://") {
+        let (host, path) = rest.split_once('/')?;
+        if host.contains('@') { return None; }
+        (host, path)
+    } else if let Some(rest) = url.strip_prefix("ssh://") {
+        let (authority, path) = rest.split_once('/')?;
+        let host = match authority.split_once('@') {
+            Some((user, host)) if !user.is_empty() && !user.contains(':') => host,
+            Some(_) => return None,
+            None => authority,
+        };
+        (host, path)
+    } else {
+        url.strip_prefix("git@")?.split_once(':')?
+    };
+    if host.is_empty() || host.contains(['@', '/']) || host.starts_with(['-', ':']) || path.starts_with(':') { return None; }
+    let leaf = path.trim_end_matches('/').rsplit('/').next()?;
+    let name = leaf.strip_suffix(".git").unwrap_or(leaf);
+    (!name.is_empty() && !name.ends_with('.') && !name.eq_ignore_ascii_case(".git") && !name.contains(':')).then_some(name)
+}
+
 fn same_path(a: &Path, b: &Path) -> bool {
     // Folders on other computers (#13) by their whole address, case and all.
     if crate::core::ssh::is_remote(a) || crate::core::ssh::is_remote(b) {
@@ -3169,7 +3283,7 @@ impl App {
             } else if let Some(exe) = update::own_program() {
                 // Tells the new copy to wait for this one to close rather than hand over to it; a window of one
                 // folder comes back as one.
-                let mut command = std::process::Command::new(exe);
+                let mut command = launch::app_command(&exe);
                 command.arg("--relaunch");
                 if let Some(single) = &self.single {
                     command.arg(&single.folder);
@@ -3272,6 +3386,17 @@ pub struct ProjectDrag {
 mod tests {
     use super::*;
     use std::process::Command;
+
+    #[test]
+    fn clone_destination_is_a_new_child_folder() {
+        for url in ["git@host:org/demo.git", "ssh://git@host:22/org/demo", "https://host/demo.git/"] {
+            assert_eq!(clone_folder(url), Some("demo"));
+        }
+        for url in ["https://host", "https://token@host/demo", "ssh://user:pass@host/demo", "git@host::demo",
+            "git@host:..", "https://host/.git", "https://host/../..", "https://host/demo?token=x", "file:///tmp/demo"] {
+            assert_eq!(clone_folder(url), None, "{url}");
+        }
+    }
 
     fn git(root: &Path, args: &[&str]) {
         assert!(Command::new("git").args(args).current_dir(root).status().unwrap().success(), "git {args:?}");

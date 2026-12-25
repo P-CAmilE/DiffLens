@@ -142,16 +142,20 @@ impl Sizes {
 pub enum Preset {
     #[default]
     Standard,
+    Combined,
+    Columns,
     WithoutChanges,
     PreviewOnly,
 }
 
 impl Preset {
-    pub const ALL: [Self; 3] = [Self::Standard, Self::WithoutChanges, Self::PreviewOnly];
+    pub const ALL: [Self; 5] = [Self::Standard, Self::Combined, Self::Columns, Self::WithoutChanges, Self::PreviewOnly];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Standard => "standard",
+            Self::Combined => "combined",
+            Self::Columns => "columns",
             Self::WithoutChanges => "withoutChanges",
             Self::PreviewOnly => "previewOnly",
         }
@@ -164,7 +168,9 @@ impl Preset {
     pub fn title(self) -> String {
         use crate::core::lang::l;
         match self {
-            Self::Standard => l("Standard", "标准"),
+            Self::Standard => l("Adaptive", "自适应"),
+            Self::Combined => l("Files and Changes Tabs", "文件与变更合并"),
+            Self::Columns => l("Three Columns", "独立三栏"),
             Self::WithoutChanges => l("Hide Changes", "关闭变更块"),
             Self::PreviewOnly => l("Hide Projects and Changes", "关闭项目块和变更块"),
         }
@@ -177,7 +183,7 @@ impl Preset {
     pub fn shows(self, region: Region) -> bool {
         match region {
             Region::Sidebar => self != Self::PreviewOnly,
-            Region::List => self == Self::Standard,
+            Region::List => matches!(self, Self::Standard | Self::Combined | Self::Columns),
             _ => true,
         }
     }

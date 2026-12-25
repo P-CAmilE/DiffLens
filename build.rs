@@ -2,24 +2,32 @@ use std::{env, fs, path::PathBuf, process::Command};
 
 fn main() {
     match env::var("CARGO_CFG_TARGET_OS").as_deref() {
-        Ok("windows") => windows_icon(),
+        Ok("windows") => windows_resources(),
         Ok("macos") => macos_services(),
         _ => {}
     }
 }
 
-fn windows_icon() {
+fn windows_resources() {
     println!("cargo:rerun-if-changed=assets/icon.ico");
+    println!("cargo:rerun-if-changed=assets/DiffLens.manifest");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let resource = if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        // link.exe and rust-lld both accept .res directly, even without rc.exe on macOS.
-        let res = out.join("icon.res");
-        fs::write(&res, icon_resources(&fs::read("assets/icon.ico").unwrap())).unwrap();
+        // Supply the manifest in the .res so link.exe and rust-lld use the same one.
+        println!("cargo:rustc-link-arg-bin=difflens=/MANIFEST:NO");
+        let res = out.join("difflens.res");
+        let ico = fs::read("assets/icon.ico").unwrap();
+        let manifest = fs::read("assets/DiffLens.manifest").unwrap();
+        fs::write(&res, application_resources(&ico, &manifest)).unwrap();
         res
     } else {
-        let rc = out.join("icon.rc");
-        let obj = out.join("icon.o");
-        fs::write(&rc, "1 ICON \"assets/icon.ico\"\n").unwrap();
+        let rc = out.join("difflens.rc");
+        let obj = out.join("difflens.o");
+        fs::write(
+            &rc,
+            "1 ICON \"assets/icon.ico\"\n1 24 \"assets/DiffLens.manifest\"\n",
+        )
+        .unwrap();
         println!("cargo:rerun-if-env-changed=WINDRES");
         let tool = env::var_os("WINDRES").unwrap_or_else(|| "windres".into());
         let status = Command::new(tool)
@@ -28,13 +36,13 @@ fn windows_icon() {
             .arg(&obj)
             .status()
             .expect("MinGW windres required");
-        assert!(status.success(), "compiling Windows icon failed");
+        assert!(status.success(), "compiling Windows resources failed");
         obj
     };
     println!("cargo:rustc-link-arg-bin=difflens={}", resource.display());
 }
 
-fn icon_resources(ico: &[u8]) -> Vec<u8> {
+fn application_resources(ico: &[u8], manifest: &[u8]) -> Vec<u8> {
     // A .res starts with a null record. Each numeric resource has a 32-byte
     // header, language-neutral data and padding to the next DWORD boundary.
     let mut res = Vec::new();
@@ -68,6 +76,7 @@ fn icon_resources(ico: &[u8]) -> Vec<u8> {
         group.extend_from_slice(&id.to_le_bytes());
     }
     record(14, 1, &group);
+    record(24, 1, manifest); // RT_MANIFEST for process creation
     res
 }
 

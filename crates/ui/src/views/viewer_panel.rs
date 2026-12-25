@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::components::{self, ViewState};
 use crate::app::project::{ProjectId, ProjectTab};
 use crate::app::viewer::ViewerEvent;
-use crate::app::{ids, App, ClipboardCommand};
+use crate::app::{ids, App, ClipboardCommand, MenuItem};
 use crate::canvas::CanvasAction;
 use crate::core::diff::{Content, Source};
 use crate::core::lang::l;
@@ -40,15 +40,14 @@ pub fn viewer_panel(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &m
     let t = ui.theme;
     ui.fill(rect, t.window);
     let mut area = rect;
-    let header = area.take_top(t.s(38.0));
-    // Two or more files open (#120): the header's line is their tabs, and the one on screen's path and counts go on a
-    // line under it.
     let tabbed = app.tabbed_project().filter(|p| Some(*p) == id);
-    viewer_header(app, ui, id, header, tabbed);
-    if tabbed.is_some() && app.viewer.request.is_some() {
-        let line = area.take_top(t.s(24.0));
-        tab_detail_line(app, ui, line);
+    if let Some(pid) = tabbed {
+        let tabs = area.take_top(t.s(36.0));
+        tab_strip(app, ui, pid, tabs.inset_xy(t.s(8.0), 0.0));
+        ui.hline(tabs.x, tabs.bottom() - 1.0, tabs.w, t.hairline);
     }
+    let header = area.take_top(t.s(38.0));
+    ui.clipped(header, |ui| viewer_header(app, ui, id, header, tabbed.is_some()));
     ui.hline(area.x, area.y, area.w, t.hairline);
     area.take_top(1.0);
     // A terminal dragged up over the viewer may leave it only its header (#99): what is under the header is cut off
@@ -167,7 +166,7 @@ fn text_content(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, area: R
             let bar = code.take_top(t.s(22.0));
             // The canvas below is as wide as the bar: the titles follow the line between the sides wherever it was dragged.
             let half = app.viewer.canvas.pane_width_in(bar.w);
-            pane_titles(ui, bar, &left, &right, app.settings.unified, half);
+            pane_titles(ui, bar, &left, &right, app.viewer.unified, half);
         }
         let focused = ui.has_focus(ids::canvas());
         if focused {
@@ -240,207 +239,326 @@ fn text_content(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, area: R
 
 // MARK: - Header
 
-fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, rect: Rect, tabbed: Option<ProjectId>) {
-    let t = ui.theme;
-    let cy = rect.center().y;
-    let size = Size::new(t.s(26.0), t.s(24.0));
-    let mut right = rect.right() - t.s(10.0);
-    let has_request = app.viewer.request.is_some();
-    let is_text = app.viewer.is_text_document();
-    let is_diff = is_text && app.viewer.document().is_some_and(|d| !d.is_plain_file);
-    let next = |right: &mut f32| {
-        *right -= size.w;
-        let r = Rect::new(*right, cy - size.h / 2.0, size.w, size.h);
-        *right -= t.s(2.0);
-        r
-    };
-    let divider = |ui: &mut Ui, right: &mut f32| {
-        *right -= t.s(5.0);
-        ui.vline(*right, cy - t.s(7.0), t.s(14.0), t.hairline);
-        *right -= t.s(6.0);
-    };
+/// The less frequent switches are always in More. Pinned ones are duplicated on the bar when space permits.
+struct ViewerTool {
+    key: &'static str,
+    command: &'static str,
+    id: &'static str,
+    icon: Icon,
+    title: String,
+    active: bool,
+    enabled: bool,
+    toggle: fn(&mut App),
+}
 
-    // Buttons, from the right; in a narrow viewer the ones further left give way to the file's name.
-    let min_left = rect.x + t.s(150.0);
-    let fits = |right: f32, count: f32| right - count * (size.w + t.s(2.0)) - t.s(11.0) >= min_left;
-    // The switches for the terminal and for find keep a short name beside them, and go after that (their
-    // shortcuts and the sidebar's terminal button stay).
-    let essential = |right: f32, count: f32| right - count * (size.w + t.s(2.0)) - t.s(11.0) >= rect.x + t.s(100.0);
-    if has_request && essential(right, 1.0) {
-        let find = app.viewer.find_visible;
-        if icon_button(ui, Id::new("viewer-find"), next(&mut right), Icon::Search, &app.tip(l("Find in File", "在文件中查找"), "nav.find"), is_text, find).clicked {
-            if find {
-                app.viewer.hide_find();
-            } else {
-                app.viewer.show_find();
-                app.focus_request = Some(ids::find_field());
+impl ViewerTool {
+    fn pinned(&self, app: &App) -> bool {
+        app.settings.pinned_diff_tools.iter().any(|key| key == self.key)
+    }
+}
+
+fn viewer_tools(app: &App, diff: bool) -> Vec<ViewerTool> {
+    if !app.viewer.is_text_document() || app.viewer.markdown_mode == Some(MarkdownMode::Rendered) {
+        return Vec::new();
+    }
+    let mut tools = vec![
+        ViewerTool {
+            key: "annotate", command: "git.annotate", id: "viewer-annotate", icon: Icon::Person,
+            title: l("Annotate with Git Blame", "逐行追溯 (Blame)"), active: app.viewer.annotating,
+            enabled: app.viewer.annotating || app.viewer.can_annotate(), toggle: |app| app.viewer.toggle_annotate(),
+        },
+        ViewerTool {
+            key: "wrap", command: "view.wrap", id: "viewer-wrap", icon: Icon::TextWrap,
+            title: l("Soft-Wrap Lines", "自动换行"), active: app.settings.wrap_lines, enabled: true, toggle: App::toggle_wrap,
+        },
+    ];
+    if diff {
+        tools.extend([
+            ViewerTool {
+                key: "whitespace", command: "view.whitespace", id: "viewer-ws", icon: Icon::TextWholeWord,
+                title: l("Ignore Whitespace", "忽略空白差异"), active: app.settings.ignore_whitespace, enabled: true, toggle: App::toggle_whitespace,
+            },
+            ViewerTool {
+                key: "fold", command: "view.fold", id: "viewer-fold", icon: Icon::ArrowMinimizeVertical,
+                title: l("Collapse Unchanged Lines", "折叠未变更的行"), active: app.settings.fold_unchanged, enabled: true, toggle: App::toggle_folding,
+            },
+        ]);
+    }
+    tools
+}
+
+fn toggle_find(app: &mut App) {
+    if app.viewer.find_visible {
+        app.viewer.hide_find();
+    } else {
+        app.viewer.show_find();
+        app.focus_request = Some(ids::find_field());
+    }
+}
+
+fn more_menu(app: &mut App, anchor: Rect, tools: &[ViewerTool], mut items: Vec<MenuItem>) {
+    items.push(MenuItem::separator());
+    for tool in tools {
+        items.push(MenuItem::new(&tool.title, tool.toggle).checked(tool.active).disabled(!tool.enabled).shortcut(app.shortcut_label(tool.command)));
+    }
+    if !tools.is_empty() {
+        let pins: Vec<_> = tools.iter().map(|tool| {
+            let key = tool.key;
+            MenuItem::new(&tool.title, move |app| {
+                let pinned = &mut app.settings.pinned_diff_tools;
+                if pinned.iter().any(|name| name == key) {
+                    pinned.retain(|name| name != key);
+                } else {
+                    pinned.push(key.to_string());
+                }
+                app.settings.save();
+            }).checked(tool.pinned(app))
+        }).collect();
+        items.push(MenuItem::separator());
+        items.push(MenuItem::new(l("Pin Tools to Toolbar…", "固定工具到工具栏…"), move |app| app.open_menu_from(anchor, pins)));
+    }
+    items.push(MenuItem::separator());
+    if app.viewer.hunk_count() > 0 {
+        items.push(MenuItem::new(l("Copy Current Change", "复制当前这处变更"), App::copy_current_change).shortcut(app.shortcut_label("file.copyChange")));
+    }
+    items.push(MenuItem::new(l("Copy Path", "复制路径"), |app| app.copy_path(false)).shortcut(app.shortcut_label("file.copyPath")));
+    items.push(MenuItem::new(l("Close File", "关闭文件"), App::close_viewer_file).shortcut(app.shortcut_label("view.closeFile")));
+    app.open_menu_from(anchor, items);
+}
+
+fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, mut rect: Rect, tabbed: bool) {
+    let t = ui.theme;
+    if app.combined_sidebar && (ui.bounds().w < 900.0 || app.navigation_collapsed) {
+        let toggle = rect.take_left(t.s(32.0)).inset_xy(t.s(3.0), t.s(7.0));
+        let tip = if app.navigation_collapsed { l("Show sidebar", "显示侧栏") } else { l("Hide sidebar", "收起侧栏") };
+        if icon_button(ui, Id::new("navigation-toggle"), toggle, Icon::PanelLeft, &tip, true, !app.navigation_collapsed).clicked {
+            app.toggle_navigation();
+        }
+    }
+    if app.viewer.request.is_none() {
+        if let Some(p) = id.and_then(|id| app.project(id)) {
+            ui.label(rect.inset_xy(t.s(14.0), 0.0), &p.name, t.font_w(13.0, Weight::Medium), t.text2);
+        }
+        return;
+    }
+    let is_text = app.viewer.is_text_document();
+    let diff = is_text && app.viewer.document().is_some_and(|d| !d.is_plain_file);
+    let markdown = app.viewer.markdown_mode;
+    let compare = diff && markdown != Some(MarkdownMode::Rendered);
+    let mut overflow = Vec::new();
+
+    // Keep the filename and navigation usable before spending space on labels and pinned tools.
+    let mut bar = rect.inset_xy(t.s(8.0), 0.0);
+    let step = t.s(28.0);
+    let next = |bar: &mut Rect| bar.take_right(step).centered(Size::new(t.s(26.0), t.s(24.0)));
+    if !tabbed && bar.w > t.s(230.0) {
+        let close = next(&mut bar);
+        let hit = ui.interact(Id::new("viewer-close"), close);
+        if hit.hovered {
+            ui.round(close, t.s(5.0), t.hover);
+        }
+        let g = t.s(10.0);
+        ui.icon(Icon::Dismiss, close.centered(Size::new(g, g)), if hit.hovered { t.text } else { t.text2 });
+        ui.tooltip(&hit, &app.tip(l("Close File", "关闭文件"), "view.closeFile"));
+        if hit.clicked {
+            app.close_viewer_file();
+            return;
+        }
+    }
+    let more = next(&mut bar);
+    let open = icon_button(ui, Id::new("viewer-more"), more, Icon::MoreHorizontal, &l("More Actions", "更多操作"), true, false).clicked;
+    let tools = if open || !app.settings.pinned_diff_tools.is_empty() { viewer_tools(app, diff) } else { Vec::new() };
+    if app.viewer.is_blaming {
+        components::spinner(ui, Point::new(more.right() - t.s(3.0), more.bottom() - t.s(3.0)), t.s(4.0), t.text2);
+    }
+    if is_text {
+        let title = l("Find in File", "在文件中查找");
+        if bar.w >= t.s(120.0) {
+            if icon_button(ui, Id::new("viewer-find"), next(&mut bar), Icon::Search, &app.tip(title, "nav.find"), true, app.viewer.find_visible).clicked {
+                toggle_find(app);
+            }
+        } else if open {
+            overflow.push(MenuItem::new(title, toggle_find).checked(app.viewer.find_visible).shortcut(app.shortcut_label("nav.find")));
+        }
+    }
+
+    let total = app.viewer.hunk_count();
+    let current = app.viewer.focused_hunk();
+    let position = match current {
+        Some(i) => format!("{} / {total}", i + 1),
+        None if total > 0 => format!("– / {total}"),
+        None => "0 / 0".to_string(),
+    };
+    let count_font = t.mono(11.5).weight(Weight::Medium);
+    let count_w = ui.text_width(&format!("{total} / {total}"), count_font).ceil() + t.s(6.0);
+    let nav_w = step * 2.0 + count_w + t.s(8.0);
+    let show_nav = diff && bar.w >= nav_w + t.s(84.0);
+    let reserved = t.s(94.0) + if show_nav { nav_w } else { 0.0 };
+    let mode_w = 2.0 * step + t.s(14.0);
+    let markdown_w = step * 4.0 + t.s(10.0);
+    let show_mode = compare && bar.w >= reserved + mode_w;
+    let keep = reserved + if show_mode { mode_w } else { 0.0 };
+    let show_markdown = markdown.is_some() && bar.w >= keep + markdown_w;
+    let keep = keep + if show_markdown { markdown_w } else { 0.0 };
+    for tool in &tools {
+        if tool.pinned(app) && bar.w >= keep + step + t.s(70.0) {
+            if icon_button(ui, Id::new(tool.id), next(&mut bar), tool.icon, &app.tip(tool.title.clone(), tool.command), tool.enabled, tool.active).clicked {
+                (tool.toggle)(app);
             }
         }
-        // How a Markdown file shows (#42). Its three switches and the outline come last (furthest left) and keep their
-        // room: in a narrow viewer the code's switches give way before them. As it reads, the code's switches have
-        // nothing to act on.
-        let markdown = app.viewer.markdown_mode;
-        let shows_code = markdown != Some(MarkdownMode::Rendered);
-        let kept = if markdown.is_some() { 4.0 } else { 0.0 };
-        let fits = |right: f32, count: f32| fits(right, count + kept);
-        if is_text && shows_code && fits(right, 1.0) {
-            let annotating = app.viewer.annotating;
-            let available = annotating || app.viewer.can_annotate();
-            let r = next(&mut right);
-            if icon_button(ui, Id::new("viewer-annotate"), r, Icon::Person, &l("Annotate with Git Blame", "逐行追溯 (Blame)：每行最后由谁在何时修改"), available, annotating).clicked {
-                app.viewer.toggle_annotate();
-            }
-            if app.viewer.is_blaming {
-                components::spinner(ui, Point::new(r.right() - t.s(3.0), r.bottom() - t.s(3.0)), t.s(4.0), t.text2);
-            }
-        }
-        if is_text && shows_code && fits(right, 1.0) {
-            let wraps = app.settings.wrap_lines;
-            if icon_button(ui, Id::new("viewer-wrap"), next(&mut right), Icon::TextWrap, &l("Soft-Wrap Lines", "自动换行"), true, wraps).clicked {
-                app.toggle_wrap();
-            }
-        }
-        if is_diff && shows_code && fits(right, 1.0) {
-            let folds = app.settings.fold_unchanged;
-            if icon_button(ui, Id::new("viewer-fold"), next(&mut right), Icon::ArrowMinimizeVertical, &l("Collapse Unchanged Lines", "折叠未变更的行"), true, folds).clicked {
-                app.toggle_folding();
-            }
-        }
-        let step_buttons = |app: &mut App, ui: &mut Ui, right: &mut f32| {
-            divider(ui, right);
-            if icon_button(ui, Id::new("viewer-next"), next(right), Icon::ArrowDown, &app.tip(l("Next Difference", "下一处差异"), "nav.nextDiff"), true, false).clicked {
-                app.viewer.step_difference(1);
-            }
-            if icon_button(ui, Id::new("viewer-prev"), next(right), Icon::ArrowUp, &app.tip(l("Previous Difference", "上一处差异"), "nav.prevDiff"), true, false).clicked {
-                app.viewer.step_difference(-1);
-            }
-        };
-        if is_diff && !shows_code && fits(right, 2.0) {
-            step_buttons(app, ui, &mut right);
-        }
-        if is_diff && shows_code && fits(right, 3.0) {
-            divider(ui, &mut right);
-            let ws = app.settings.ignore_whitespace;
-            if icon_button(ui, Id::new("viewer-ws"), next(&mut right), Icon::TextWholeWord, &app.tip(l("Ignore Whitespace", "忽略空白差异"), "view.whitespace"), true, ws).clicked {
-                app.toggle_whitespace();
-            }
-            let unified = app.settings.unified;
-            if icon_button(ui, Id::new("viewer-unified"), next(&mut right), Icon::SplitHorizontal, &app.tip(l("Unified", "合并视图"), "view.unified"), true, unified).clicked && !unified {
-                app.toggle_unified();
-            }
-            if icon_button(ui, Id::new("viewer-split"), next(&mut right), Icon::SplitVertical, &app.tip(l("Side-by-Side", "并排视图"), "view.unified"), true, !unified).clicked && unified {
-                app.toggle_unified();
-            }
-            if fits(right, 2.0) {
-                step_buttons(app, ui, &mut right);
-            }
-        }
-        if let Some(mode) = markdown.filter(|_| fits(right, 0.0)) {
-            divider(ui, &mut right);
-            if icon_button(ui, Id::new("viewer-md-outline"), next(&mut right), Icon::TextBulletListTree, &app.tip(l("Outline", "大纲"), "nav.outline"), true, false).clicked {
+    }
+    if let Some(mode) = markdown {
+        let outline = l("Outline", "大纲");
+        if show_markdown {
+            if icon_button(ui, Id::new("viewer-md-outline"), next(&mut bar), Icon::TextBulletListTree, &app.tip(outline, "nav.outline"), true, false).clicked {
                 app.show_outline();
             }
-            let switches = [
-                (MarkdownMode::Rendered, "viewer-md-rendered", Icon::DocumentText, match app.shortcut_label("view.markdown") {
-                    keys if keys.is_empty() => l("Rendered · edit as it reads", "渲染视图 · 所见即所得地编辑"),
-                    keys => lf!("Rendered · edit as it reads ({keys} switches)", "渲染视图 · 所见即所得地编辑（{keys} 切换）"),
-                }),
-                (MarkdownMode::Split, "viewer-md-split", Icon::SplitPreview, l("Source and Rendered Side by Side", "源码与渲染并排")),
-                (MarkdownMode::Source, "viewer-md-source", Icon::Code, l("Markdown Source", "Markdown 源码")),
-            ];
-            for (to, name, icon, tip) in switches {
-                if icon_button(ui, Id::new(name), next(&mut right), icon, &tip, true, mode == to).clicked && mode != to {
+        } else if open {
+            overflow.push(MenuItem::new(outline, App::show_outline).shortcut(app.shortcut_label("nav.outline")));
+        }
+        let switches = [
+            (MarkdownMode::Rendered, "viewer-md-rendered", Icon::DocumentText, l("Rendered · edit as it reads", "渲染视图 · 所见即所得地编辑")),
+            (MarkdownMode::Split, "viewer-md-split", Icon::SplitPreview, l("Source and Rendered Side by Side", "源码与渲染并排")),
+            (MarkdownMode::Source, "viewer-md-source", Icon::Code, l("Markdown Source", "Markdown 源码")),
+        ];
+        for (to, name, icon, title) in switches {
+            if show_markdown {
+                let tip = if to == MarkdownMode::Rendered { app.tip(title, "view.markdown") } else { title };
+                if icon_button(ui, Id::new(name), next(&mut bar), icon, &tip, true, mode == to).clicked && mode != to {
                     app.set_markdown_mode(to);
                 }
+            } else if open {
+                overflow.push(MenuItem::new(title, move |app| app.set_markdown_mode(to)).checked(mode == to));
             }
         }
-        // Closes the file on screen (#87), as the terminal's ✕ closes its tab; with tabs, their own ✕ do.
-        if tabbed.is_none() && fits(right, 1.0) {
-            let r = next(&mut right);
-            let hover = ui.interact(Id::new("viewer-close"), r);
-            if hover.hovered {
-                ui.round(r, t.s(5.0), t.hover);
-            }
-            let g = t.s(10.0);
-            ui.icon(Icon::Dismiss, r.centered(Size::new(g, g)), if hover.hovered { t.text } else { t.text2 });
-            ui.tooltip(&hover, &app.tip(l("Close File", "关闭文件"), "view.closeFile"));
-            if hover.clicked {
-                app.close_viewer_file();
-            }
+        if show_markdown {
+            bar.take_right(t.s(10.0));
         }
     }
-
-    // The file, from the left.
-    let mut x = rect.x + t.s(14.0);
-    let end = right - t.s(8.0);
-    if let Some(pid) = tabbed {
-        tab_strip(app, ui, pid, Rect::new(rect.x + t.s(8.0), rect.y, (end - rect.x - t.s(8.0)).max(0.0), rect.h));
-        return;
-    }
-    let Some(request) = app.viewer.request.clone() else {
-        if let Some(p) = id.and_then(|id| app.project(id)) {
-            ui.label(Rect::new(x, rect.y, (end - x).max(0.0), rect.h), &p.name, t.font_w(13.0, Weight::Medium), t.text2);
-        }
-        return;
-    };
-    components::file_icon(ui, Rect::new(x, rect.y, t.s(18.0), rect.h), &request.path, 13.0);
-    x += t.s(18.0) + t.s(8.0);
-
-    // What follows the name, measured first so the name gets what is left.
-    let doc_stats = app.viewer.document().filter(|d| matches!(d.content, Content::Text) && !d.is_plain_file).map(|d| (d.additions(), d.deletions()));
-    let difference = if app.viewer.hunk_count() > 0 && doc_stats.is_some() {
-        let total = app.viewer.hunk_count();
-        Some(match app.viewer.focused_hunk() {
-            Some(f) => {
-                let n = f + 1;
-                lf!("{n} of {total} differences", "第 {n} / {total} 处差异")
+    if show_mode {
+        let unified = app.viewer.unified;
+        let labels = [l("Split", "并排"), l("Unified", "合并")];
+        let font = t.font_w(11.5, Weight::Medium);
+        let width = ui.text_width(&labels[0], font).max(ui.text_width(&labels[1], font)).ceil() + t.s(16.0);
+        let labeled = bar.w >= reserved + width * 2.0 + t.s(88.0);
+        let button_w = if labeled { width } else { step };
+        bar.take_right(t.s(6.0));
+        let mut group = bar.take_right(button_w * 2.0 + t.s(4.0)).centered(Size::new(button_w * 2.0 + t.s(4.0), t.s(28.0)));
+        ui.round(group, t.s(7.0), t.text.alpha(0.055));
+        group = group.inset(t.s(2.0));
+        for (i, (id, icon, title)) in [
+            ("viewer-split", Icon::SplitVertical, l("Side-by-Side", "并排视图")),
+            ("viewer-unified", Icon::SplitHorizontal, l("Unified", "合并视图")),
+        ].into_iter().enumerate() {
+            let r = group.take_left(button_w);
+            let on = unified == (i == 1);
+            let tip = app.tip(title, "view.unified");
+            let hit = if labeled {
+                let hit = ui.interact(Id::new(id), r);
+                if on || hit.hovered {
+                    ui.round(r, t.s(5.0), if on { t.elevated } else { t.hover });
+                }
+                ui.label_with(r, &labels[i], font, if on { t.accent } else { t.text2 }, Align::Center, Overflow::Clip);
+                ui.tooltip(&hit, &tip);
+                hit
+            } else {
+                icon_button(ui, Id::new(id), r, icon, &tip, true, on)
+            };
+            if hit.clicked && !on {
+                app.toggle_unified();
             }
-            None if total == 1 => l("1 difference", "1 处差异"),
-            None => lf!("{total} differences", "{total} 处差异"),
-        })
+        }
+        bar.take_right(t.s(4.0));
+    } else if open && compare {
+        let title = if app.viewer.unified { l("Side-by-Side", "并排视图") } else { l("Unified", "合并视图") };
+        overflow.push(MenuItem::new(title, App::toggle_unified).shortcut(app.shortcut_label("view.unified")));
+    }
+    if show_nav {
+        bar.take_right(t.s(8.0));
+        if icon_button(ui, Id::new("viewer-next"), next(&mut bar), Icon::ArrowDown, &app.tip(l("Next Difference", "下一处差异"), "nav.nextDiff"), true, false).clicked {
+            app.viewer.step_difference(1);
+        }
+        let count = bar.take_right(count_w);
+        let hit = ui.interact(Id::new("viewer-position"), count);
+        ui.label_with(count, &position, count_font, if hit.hovered && total > 0 { t.accent } else { t.text2 }, Align::Center, Overflow::Clip);
+        if total > 0 {
+            let title = if current.is_some() { l("Jump to highlighted change", "跳到当前高亮的变更") } else { l("Jump to first change", "跳到第一处变更") };
+            ui.tooltip(&hit, &title);
+            if hit.clicked {
+                app.viewer.focus(current.unwrap_or(0), true);
+            }
+        }
+        if icon_button(ui, Id::new("viewer-prev"), next(&mut bar), Icon::ArrowUp, &app.tip(l("Previous Difference", "上一处差异"), "nav.prevDiff"), true, false).clicked {
+            app.viewer.step_difference(-1);
+        }
+    } else if open && diff {
+        overflow.push(MenuItem::new(l("Previous Difference", "上一处差异"), |app| app.viewer.step_difference(-1)).shortcut(app.shortcut_label("nav.prevDiff")));
+        overflow.push(MenuItem::new(l("Next Difference", "下一处差异"), |app| app.viewer.step_difference(1)).shortcut(app.shortcut_label("nav.nextDiff")));
+    }
+    if open {
+        more_menu(app, more, &tools, overflow);
+    }
+    ui.clipped(bar, |ui| file_path(app, ui, bar));
+}
+
+fn file_path(app: &App, ui: &mut Ui, rect: Rect) {
+    let Some(request) = &app.viewer.request else { return };
+    let t = ui.theme;
+    let cy = rect.center().y;
+    let end = rect.right() - t.s(6.0);
+    let mut x = rect.x + t.s(6.0);
+    if rect.w > t.s(112.0) {
+        components::file_icon(ui, Rect::new(x, rect.y, t.s(18.0), rect.h), &request.path, 13.0);
+        x += t.s(24.0);
+    }
+    let name = crate::core::util::file_name(&request.path);
+    let name_font = t.font_w(13.0, Weight::Semibold);
+    let min_name = ui.text_width(name, name_font).ceil().min(t.s(80.0));
+    let mut room = (end - x - if app.viewer.is_dirty { t.s(15.0) } else { 0.0 }).max(0.0);
+    let stats_font = t.mono(11.5).weight(Weight::Medium);
+    let mut stats = Vec::new();
+    if let Some(d) = app.viewer.document().filter(|d| matches!(d.content, Content::Text) && !d.is_plain_file) {
+        for (n, sign, color) in [(d.additions(), "+", t.added), (d.deletions(), "−", t.removed)] {
+            if n > 0 {
+                let text = format!("{sign}{n}");
+                let w = ui.text_width(&text, stats_font).ceil();
+                stats.push((text, color, w));
+            }
+        }
+        let width = stats.iter().map(|(_, _, w)| w + t.s(6.0)).sum::<f32>();
+        if room >= width + min_name + t.s(6.0) {
+            room -= width;
+        } else {
+            stats.clear();
+        }
+    }
+    let mut reason = app.viewer.read_only_reason.as_deref();
+    let reason_w = reason.map_or(0.0, |r| ui.text_width(r, t.font(10.5)).ceil().min(t.s(200.0)) + t.s(34.0));
+    if room >= reason_w + min_name + t.s(6.0) {
+        room -= reason_w;
     } else {
-        None
-    };
-    let small = t.font(11.0);
-    let name = crate::core::util::file_name(&request.path).to_string();
-    // A file opened on its own is named with the folder it is in, as it is in no project.
+        reason = None;
+    }
+
+    let name_w = ui.text_width(name, name_font).ceil().min(room);
+    let label_start = x;
     let loose = app.viewer.loose;
     let directory = if loose {
         request.root.to_string_lossy().into_owned()
     } else {
-        request.path.rfind('/').map(|i| request.path[..i].to_string()).unwrap_or_default()
+        request.path.rsplit_once('/').map_or(String::new(), |(directory, _)| directory.to_owned())
     };
-    let name_font = t.font_w(13.0, Weight::Semibold);
-    // What does not fit beside the name gives way: the difference count first, then the line counts, then the chip.
-    let min_name = ui.text_width(&name, name_font).ceil().min(t.s(90.0));
-    let difference_w = difference.as_ref().map_or(0.0, |d| ui.text_width(d, small).ceil() + t.s(8.0));
-    let stats_w = if doc_stats.is_some() { t.s(70.0) } else { 0.0 };
-    let mut reason = app.viewer.read_only_reason.clone();
-    let reason_w = reason.as_ref().map_or(0.0, |r| ui.text_width(r, t.font(10.5)).ceil().min(t.s(200.0)) + t.s(30.0));
-    let dirty_w = if app.viewer.is_dirty { t.s(15.0) } else { 0.0 };
-    let avail = end - x - min_name;
-    let mut difference = difference;
-    let mut doc_stats = doc_stats;
-    let mut tail = difference_w + stats_w + reason_w + dirty_w;
-    if tail > avail {
-        difference = None;
-        tail -= difference_w;
-    }
-    if tail > avail {
-        doc_stats = None;
-        tail -= stats_w;
-    }
-    if tail > avail {
-        reason = None;
-        tail -= reason_w;
-    }
-
-    let room = (end - x - tail).max(t.s(40.0));
-    let name_w = ui.text_width(&name, name_font).ceil().min(room);
-    let label_start = x;
-    ui.label_with(Rect::new(x, rect.y, name_w + 1.0, rect.h), &name, name_font, t.status(request.kind), Align::Left, Overflow::EllipsisMiddle);
-    x += name_w + t.s(6.0);
     let mut rest = room - name_w - t.s(6.0);
+    if !directory.is_empty() && rest > t.s(48.0) && request.old_path.is_none() && !matches!(request.source, Source::Revision { .. }) {
+        let font = t.font(11.5);
+        let w = ui.text_width(&directory, font).ceil().min(rest - t.s(14.0));
+        ui.label_with(Rect::new(x, rect.y, w + 1.0, rect.h), &directory, font, t.text2, Align::Left, Overflow::EllipsisMiddle);
+        ui.label_with(Rect::new(x + w, rect.y, t.s(14.0), rect.h), "/", font, t.text3, Align::Center, Overflow::Clip);
+        x += w + t.s(14.0);
+        rest -= w + t.s(14.0);
+    }
+    ui.label_with(Rect::new(x, rect.y, name_w + 1.0, rect.h), name, name_font, t.text, Align::Left, Overflow::EllipsisMiddle);
+    x += name_w + t.s(6.0);
     // The file as a commit has it (#119): "Cart.kt @ c90b9f8".
     let revision = match &request.source {
         Source::Revision { hash } => Some(hash.chars().take(7).collect::<String>()),
@@ -465,7 +583,7 @@ fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, rect: Rect, 
             rest -= w + t.s(6.0);
         }
     }
-    if !directory.is_empty() && rest > t.s(30.0) {
+    if !directory.is_empty() && rest > t.s(30.0) && (request.old_path.is_some() || revision.is_some()) {
         let w = ui.text_width(&directory, t.font(11.5)).ceil().min(rest);
         ui.label_with(Rect::new(x, rect.y, w + 1.0, rect.h), &directory, t.font(11.5), t.text3, Align::Left, Overflow::EllipsisMiddle);
         x += w + t.s(8.0);
@@ -507,24 +625,9 @@ fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, rect: Rect, 
         ui.label_with(Rect::new(chip.x + t.s(6.0) + icon + t.s(3.0), chip.y, w + 1.0, chip.h), reason, font, t.text3, Align::Left, Overflow::Ellipsis);
         x = chip.right() + t.s(8.0);
     }
-    if let Some((added, deleted)) = doc_stats {
-        let font = t.mono(11.0).weight(Weight::Medium);
-        let mut parts: Vec<(String, Color)> = Vec::new();
-        if added > 0 {
-            parts.push((format!("+{added}"), t.added));
-        }
-        if deleted > 0 {
-            parts.push((format!("−{deleted}"), t.removed));
-        }
-        for (text, color) in parts {
-            let w = ui.text_width(&text, font).ceil();
-            ui.label_with(Rect::new(x, rect.y, w + 1.0, rect.h), &text, font, color, Align::Left, Overflow::Clip);
-            x += w + t.s(5.0);
-        }
-        x += t.s(3.0);
-    }
-    if let Some(d) = difference {
-        ui.label(Rect::new(x, rect.y, (end - x).max(0.0), rect.h), &d, small, t.text3);
+    for (text, color, w) in stats {
+        ui.label_with(Rect::new(x, rect.y, w + 1.0, rect.h), &text, stats_font, color, Align::Left, Overflow::Clip);
+        x += w + t.s(6.0);
     }
 }
 
@@ -729,7 +832,6 @@ fn tab_strip(app: &mut App, ui: &mut Ui, id: ProjectId, area: Rect) {
 
 /// A tab's right-click.
 fn tab_menu(app: &App, id: ProjectId, tabs: &[crate::app::viewer_tabs::ViewerTab], index: usize) -> Vec<crate::app::MenuItem> {
-    use crate::app::MenuItem;
     let tab = &tabs[index];
     let key = tab.id;
     let mut items = vec![
@@ -750,94 +852,6 @@ fn tab_menu(app: &App, id: ProjectId, tabs: &[crate::app::viewer_tabs::ViewerTab
     let path = tab.request.path.clone();
     items.push(MenuItem::new(l("Select in File Tree", "在文件树中定位"), move |app| app.reveal_viewer_tab_in_tree(id, &path)));
     items
-}
-
-/// Under the tabs: where the file on screen is, and its counts, as the header's line shows them without tabs.
-fn tab_detail_line(app: &mut App, ui: &mut Ui, rect: Rect) {
-    let t = ui.theme;
-    let Some(request) = app.viewer.request.clone() else { return };
-    let cy = rect.center().y;
-    let mut x = rect.x + t.s(14.0);
-    let end = rect.right() - t.s(10.0);
-    let small = t.font(11.0);
-    // From the right: the counts and how far through the differences, then the read-only chip; the path takes the rest.
-    let mut right = end;
-    let difference = difference_text(app);
-    if let Some(d) = &difference {
-        let w = ui.text_width(d, small).ceil();
-        if right - w > x + t.s(80.0) {
-            ui.label_with(Rect::new(right - w, rect.y, w + 1.0, rect.h), d, small, t.text3, Align::Left, Overflow::Clip);
-            right -= w + t.s(10.0);
-        }
-    }
-    let stats = app.viewer.document().filter(|d| matches!(d.content, Content::Text) && !d.is_plain_file).map(|d| (d.additions(), d.deletions()));
-    if let Some((added, deleted)) = stats {
-        let font = t.mono(11.0).weight(Weight::Medium);
-        let mut parts: Vec<(String, Color)> = Vec::new();
-        if deleted > 0 {
-            parts.push((format!("−{deleted}"), t.removed));
-        }
-        if added > 0 {
-            parts.push((format!("+{added}"), t.added));
-        }
-        for (text, color) in parts {
-            let w = ui.text_width(&text, font).ceil();
-            if right - w < x + t.s(80.0) {
-                break;
-            }
-            ui.label_with(Rect::new(right - w, rect.y, w + 1.0, rect.h), &text, font, color, Align::Left, Overflow::Clip);
-            right -= w + t.s(5.0);
-        }
-        right -= t.s(5.0);
-    }
-    if let Some(reason) = app.viewer.read_only_reason.clone() {
-        let font = t.font(10.5);
-        let w = ui.text_width(&reason, font).ceil().min(t.s(200.0));
-        let icon = t.s(10.0);
-        let chip_w = t.s(6.0) + icon + t.s(3.0) + w + t.s(6.0);
-        if right - chip_w > x + t.s(80.0) {
-            let chip = Rect::new(right - chip_w, cy - t.s(8.5), chip_w, t.s(17.0));
-            ui.round(chip, chip.h / 2.0, t.text3.alpha(0.12));
-            ui.icon(Icon::LockClosed, Rect::new(chip.x + t.s(6.0), cy - icon / 2.0, icon, icon), t.text3);
-            ui.label_with(Rect::new(chip.x + t.s(6.0) + icon + t.s(3.0), chip.y, w + 1.0, chip.h), &reason, font, t.text3, Align::Left, Overflow::Ellipsis);
-            right = chip.x - t.s(8.0);
-        }
-    }
-    let font = t.font(11.5);
-    if let Some(old) = request.old_path.as_ref().filter(|o| **o != request.path) {
-        let text = format!("← {}", crate::core::util::file_name(old));
-        let w = ui.text_width(&text, font).ceil().min((right - x).max(0.0) / 2.0);
-        if w > t.s(20.0) {
-            ui.label_with(Rect::new(x, rect.y, w + 1.0, rect.h), &text, font, t.text3, Align::Left, Overflow::Ellipsis);
-            x += w + t.s(6.0);
-        }
-    }
-    let directory = request.path.rfind('/').map(|i| request.path[..i].to_string()).unwrap_or_else(|| request.path.clone());
-    let w = ui.text_width(&directory, font).ceil().min((right - x).max(0.0));
-    ui.label_with(Rect::new(x, rect.y, w + 1.0, rect.h), &directory, font, t.text3, Align::Left, Overflow::EllipsisMiddle);
-    let hover = ui.interact(Id::new("viewer-tab-path"), Rect::new(x, rect.y, w, rect.h));
-    let tip = match &request.old_path {
-        Some(old) if *old != request.path => format!("{old} → {}", request.path),
-        _ => request.path.clone(),
-    };
-    ui.tooltip(&hover, &tip);
-}
-
-/// How far through the differences the diff is: "第 1 / 6 处差异".
-fn difference_text(app: &App) -> Option<String> {
-    let is_diff = app.viewer.document().is_some_and(|d| matches!(d.content, Content::Text) && !d.is_plain_file);
-    let total = app.viewer.hunk_count();
-    if total == 0 || !is_diff {
-        return None;
-    }
-    Some(match app.viewer.focused_hunk() {
-        Some(f) => {
-            let n = f + 1;
-            lf!("{n} of {total} differences", "第 {n} / {total} 处差异")
-        }
-        None if total == 1 => l("1 difference", "1 处差异"),
-        None => lf!("{total} differences", "{total} 处差异"),
-    })
 }
 
 // MARK: - Bars

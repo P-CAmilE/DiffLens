@@ -61,6 +61,7 @@ struct StatusTurn;
 enum Refresh {
     Added,
     Normal,
+    Scheduled,
     Quiet,
 }
 
@@ -370,6 +371,8 @@ pub struct Project {
     refresh_running: bool,
     refresh_queued: bool,
     refresh_at: Option<Instant>,
+    /// A watcher or automatic fetch should only animate if the status read takes a while.
+    refresh_spinner_at: Option<Instant>,
     last_refresh: Option<Instant>,
     log_generation: u64,
     commit_generation: u64,
@@ -489,6 +492,7 @@ impl Project {
             refresh_running: false,
             refresh_queued: false,
             refresh_at: None,
+            refresh_spinner_at: None,
             last_refresh: None,
             log_generation: 0,
             commit_generation: 0,
@@ -536,10 +540,15 @@ impl Project {
     /// cannot be watched is looked at again every `poll_every`.
     pub fn tick(&mut self, visible: bool, poll_every: Duration) -> Option<Instant> {
         Jobs::run(self, |p| &mut p.jobs);
-        if self.refresh_at.is_some_and(|t| t <= Instant::now()) {
+        let now = Instant::now();
+        if self.refresh_spinner_at.is_some_and(|t| t <= now) {
+            self.refresh_spinner_at = None;
+            self.is_refreshing = true;
+        }
+        if self.refresh_at.is_some_and(|t| t <= now) {
             self.refresh_at = None;
             if visible {
-                self.refresh();
+                self.run_refresh(Refresh::Scheduled);
             } else {
                 self.needs_refresh_when_visible = true;
             }
@@ -560,7 +569,7 @@ impl Project {
             self.tree_flash = None;
         }
         let flash = self.tree_flash.as_ref().map(|(_, at)| *at + Duration::from_millis(900));
-        [self.refresh_at, flash, poll_at].into_iter().flatten().min()
+        [self.refresh_at, self.refresh_spinner_at, flash, poll_at].into_iter().flatten().min()
     }
 
     /// The window came back to the front: a repository that is not watched is looked at straight away, for what changed
@@ -763,18 +772,23 @@ impl Project {
         self.run_refresh(Refresh::Added);
     }
 
-    /// A periodic look shows no spinner. Only a new addition configures Git, on
-    /// the same bounded worker as its first status read.
+    /// Polling stays silent. Brief scheduled reads also stay silent so they don't
+    /// trigger a new frame just to animate the spinner. Only additions configure Git.
     fn run_refresh(&mut self, reason: Refresh) {
         if self.is_dormant {
             return;
         }
         if self.refresh_running {
             self.refresh_queued = true;
+            if matches!(reason, Refresh::Normal) {
+                self.refresh_spinner_at = None;
+                self.is_refreshing = true;
+            }
             return;
         }
         self.refresh_running = true;
-        self.is_refreshing = !matches!(reason, Refresh::Quiet);
+        self.is_refreshing = matches!(reason, Refresh::Normal | Refresh::Added);
+        self.refresh_spinner_at = matches!(reason, Refresh::Scheduled).then(|| Instant::now() + Duration::from_millis(250));
         self.needs_refresh_when_visible = false;
         let url = self.url.clone();
         let known = self.git_directory.clone();
@@ -852,6 +866,7 @@ impl Project {
                 }
                 p.has_loaded = true;
                 p.is_refreshing = false;
+                p.refresh_spinner_at = None;
                 p.last_refresh = Some(Instant::now());
                 p.refresh_running = false;
                 if p.log_stale && p.scoped_history() {
@@ -1553,6 +1568,45 @@ pub fn short_ref_name(r: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scheduled_refresh_updates_files_without_flashing_the_spinner() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(std::process::Command::new("git").args(["init", "-q"]).current_dir(dir.path()).status().unwrap().success());
+        let mut project = Project::new(1, dir.path().to_owned());
+        let finish = |p: &mut Project| {
+            let start = Instant::now();
+            while p.refresh_running {
+                assert!(start.elapsed() < Duration::from_secs(5));
+                std::thread::sleep(Duration::from_millis(5));
+                p.tick(true, Duration::from_secs(10));
+            }
+        };
+        project.refresh();
+        assert!(project.is_refreshing, "manual refresh gives immediate feedback");
+        finish(&mut project);
+        std::fs::write(dir.path().join("changed.txt"), "new").unwrap();
+        project.schedule_refresh();
+        project.refresh_at = Some(Instant::now());
+        let next = project.tick(true, Duration::from_secs(10));
+        assert!(project.refresh_running);
+        assert!(!project.is_refreshing, "a short background refresh should not animate");
+        assert!(next.is_some() && next == project.refresh_spinner_at);
+        finish(&mut project);
+        assert!(project.changes().iter().any(|change| change.path == "changed.txt"));
+        assert!(!project.is_refreshing);
+        assert_eq!(project.tick(true, Duration::from_secs(10)), None);
+    }
+
+    #[test]
+    fn slow_background_refresh_shows_progress_without_rescheduling_the_timer() {
+        let mut project = Project::new(1, PathBuf::new());
+        project.refresh_running = true;
+        project.refresh_spinner_at = Some(Instant::now());
+        assert_eq!(project.tick(true, Duration::from_secs(10)), None);
+        assert!(project.is_refreshing);
+        assert_eq!(project.refresh_spinner_at, None);
+    }
 
     /// Many repositories refreshed together read their status a few at a time (#113), and all of them get there.
     #[test]

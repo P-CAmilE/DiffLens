@@ -74,6 +74,7 @@ impl App {
     }
 
     pub(super) fn reveal_history_graph(&mut self) {
+        self.history_tab = true;
         self.log_search_at = None;
         if !self.settings.graph_visible {
             self.toggle_graph_panel();

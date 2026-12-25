@@ -6,10 +6,12 @@ use diffcode_ui::{
         App, Popup,
         commands::{self, Command, Group},
         dialog::{DialogRequest, DialogStyle},
+        launch,
     },
     core::lang::l,
     icons::Icon,
     input::{Event, Key, Modifiers},
+    layout::Region,
     platform::Program,
 };
 
@@ -99,11 +101,11 @@ fn item(ui: &mut Ui<'_>, app: &App, c: &Command, chosen: &mut Option<&'static st
 fn checked(app: &App, c: &Command) -> bool {
     match c.id {
         "view.menuBar" => app.settings.menu_bar_visible,
-        "view.files" => app.sidebar_visible,
-        "view.changes" => app.list_visible,
+        "view.files" => app.panel_active(Region::Sidebar),
+        "view.changes" => app.panel_active(Region::List),
         "view.viewer" => app.viewer_visible,
         "view.toolsMaximize" => app.tools_maximized || app.terminals.maximized,
-        "view.log" => app.settings.graph_visible,
+        "view.log" => app.panel_active(Region::Graph),
         "view.fold" => app.settings.fold_unchanged,
         "view.wrap" => app.settings.wrap_lines,
         "view.flat" => app.settings.flat_list,
@@ -114,7 +116,7 @@ fn checked(app: &App, c: &Command) -> bool {
         "view.unified" => app.viewer.unified,
         "view.whitespace" => app.settings.ignore_whitespace,
         "git.stagingArea" => app.settings.use_staging_area,
-        "view.terminal" => app.terminals.visible,
+        "view.terminal" => app.panel_active(Region::Terminal),
         "view.ignoredFiles" => app.settings.show_ignored_files,
         _ => false,
     }
@@ -123,6 +125,28 @@ fn checked(app: &App, c: &Command) -> bool {
 // At minimum window width, keep the seven menu titles clear of all three selectors.
 fn menu_font(width: f32, requested: f32) -> f32 {
     requested.min(((width - 700.) / 36. + 10.5).clamp(10.5, 18.))
+}
+
+// CPUI centers single-line menu text on its cap height, then snaps the
+// baseline to physical pixels. Mirror that for the adjacent custom controls.
+pub fn title_row(ui: &Ui<'_>, height: f32, requested: f32) -> diffcode_ui::platform::TitleRow {
+    let size = menu_font(ui.window_size().0, requested);
+    let menu = Theme::light().compact().with_font_size(size);
+    let metrics = ui.font_system().metrics(cpui::Font::ui(size));
+    let caps = if metrics.cap_height > 0.0 {
+        metrics.cap_height
+    } else {
+        metrics.ascent - metrics.descent
+    };
+    // The menu bar includes a one-pixel rule below its padded row.
+    let center_y = (height - 1.0) * 0.5;
+    let scale = ui.scale_factor();
+    diffcode_ui::platform::TitleRow {
+        height: menu.control_height_sm,
+        center_y,
+        font_size: size,
+        baseline: ((center_y + caps * 0.5) * scale).round() / scale,
+    }
 }
 
 pub fn reserve(width: f32, requested: f32) -> f32 {
@@ -414,7 +438,7 @@ fn main_window(ui: &mut Ui<'_>, app: &mut App) {
     if app.single.is_none() {
         ui.focus_window();
     } else if let Err(err) =
-        std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--add").spawn())
+        std::env::current_exe().and_then(|exe| launch::app_command(&exe).arg("--add").spawn())
     {
         app.show_toast(err.to_string());
     }

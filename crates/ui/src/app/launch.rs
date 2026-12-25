@@ -2,6 +2,16 @@
 
 use crate::core::git;
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
+
+/// A new DiffLens process started directly bypasses the bundle's LSEnvironment.
+pub fn app_command(exe: &Path) -> Command {
+    let mut command = Command::new(exe);
+    if cfg!(target_os = "macos") {
+        command.env("MallocSpaceEfficient", "1");
+    }
+    command
+}
 
 /// What a launch opens.
 #[derive(Clone, Debug, PartialEq)]

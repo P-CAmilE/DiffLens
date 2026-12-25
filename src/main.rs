@@ -51,6 +51,7 @@ struct DiffLens {
     instance: Option<SingleInstance>,
     placement: Option<WindowPlace>,
     applied_fonts: (Option<String>, Option<String>),
+    terminal_fonts_deferred: bool,
     terminal: cpui::FontKind,
 }
 impl DiffLens {
@@ -71,6 +72,7 @@ impl DiffLens {
             instance: None,
             placement: None,
             applied_fonts: (None, None),
+            terminal_fonts_deferred: false,
             terminal: cpui::FontKind::Mono,
         }
     }
@@ -100,15 +102,21 @@ impl DiffLens {
             options = options.icon(bitmap)
         }
         let settings = &self.workspace.settings;
-        let (fonts, terminal) = Self::font_set(settings);
+        // On Windows, listing Nerd Fonts reads every installed font and keeps
+        // the catalog for the process lifetime. Most windows start without a shell.
+        self.terminal_fonts_deferred = self.windows_chrome && !settings.terminal_visible;
+        let (fonts, terminal) = Self::font_set(settings, !self.terminal_fonts_deferred);
         self.applied_fonts = (settings.code_font.clone(), settings.terminal_font.clone());
         self.terminal = terminal;
         options.fonts(fonts)
     }
-    fn font_set(settings: &Settings) -> (FontSet, cpui::FontKind) {
+    fn font_set(settings: &Settings, include_terminal: bool) -> (FontSet, cpui::FontKind) {
         let mut fonts = FontSet::default();
         if let Some(name) = &settings.code_font {
             fonts.mono.push(FontSpec::Name(name.clone()))
+        }
+        if !include_terminal {
+            return (fonts, cpui::FontKind::Mono);
         }
         let icons = platform::icon_families();
         let mut terminal = cpui::FontKind::Mono;
@@ -132,12 +140,21 @@ impl DiffLens {
     }
     fn refresh_fonts(&mut self, ui: &mut Ui<'_>) {
         let settings = &mut self.workspace.settings;
-        if self.applied_fonts.0 == settings.code_font
-            && self.applied_fonts.1 == settings.terminal_font
-        {
+        let opening = self.terminal_fonts_deferred && self.workspace.terminals.visible;
+        let code_changed = self.applied_fonts.0 != settings.code_font;
+        let terminal_changed = self.applied_fonts.1 != settings.terminal_font;
+        if !opening && !code_changed && (self.terminal_fonts_deferred || !terminal_changed) {
             return;
         }
-        let (fonts, terminal) = Self::font_set(settings);
+        if opening {
+            self.terminal_fonts_deferred = false;
+        }
+        let (fonts, terminal) = Self::font_set(settings, !self.terminal_fonts_deferred);
+        // Keep the existing glyph cache when there are no extra terminal faces.
+        if opening && !code_changed && terminal == cpui::FontKind::Mono {
+            self.applied_fonts.1 = settings.terminal_font.clone();
+            return;
+        }
         // CPUI 0.4 exposes set_fonts on Renderer only. Share the window's FontSystem
         // to replace its faces and bump its revision without recreating the window.
         let result = cpui_render::Renderer::offscreen(1., 1., 1., cpui::Color::hex(0)).and_then(
@@ -435,6 +452,13 @@ fn config_dir() -> PathBuf {
     base.join("DiffLens")
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // libmalloc has already read this launch option. Keep it out of shells,
+    // git hooks, editors and other programs started by DiffLens.
+    #[cfg(target_os = "macos")]
+    // SAFETY: first operation at startup, before starting any threads or AppKit.
+    unsafe {
+        env::remove_var("MallocSpaceEfficient");
+    }
     let args: Vec<_> = env::args().collect();
     if let Some(code) = proxy::relay_main(&args) {
         std::process::exit(code)

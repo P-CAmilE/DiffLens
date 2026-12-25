@@ -16,8 +16,14 @@ static NSArray<NSURL *> *fileURLs(NSPasteboard *pasteboard) {
         if (![NSFileManager.defaultManager fileExistsAtPath:url.path])
             continue;
         NSError *error = nil;
-        [NSTask launchedTaskWithExecutableURL:NSBundle.mainBundle.executableURL
-                                   arguments:@[@"--single",url.path] error:&error terminationHandler:nil];
+        NSTask *task = [NSTask new];
+        task.executableURL = NSBundle.mainBundle.executableURL;
+        task.arguments = @[@"--single", url.path];
+        // Like other direct launches of DiffLens, this bypasses LSEnvironment.
+        NSMutableDictionary *environment = [NSProcessInfo.processInfo.environment mutableCopy];
+        environment[@"MallocSpaceEfficient"] = @"1";
+        task.environment = environment;
+        [task launchAndReturnError:&error];
         if (error && message) *message = error.localizedDescription;
     }
 }

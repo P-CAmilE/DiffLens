@@ -8,6 +8,15 @@ use crate::text_field::Clipboard;
 use crate::theme::Theme;
 use crate::ui::Ui;
 
+/// Geometry of the inline menu buttons, in logical pixels.
+#[derive(Clone, Copy)]
+pub struct TitleRow {
+    pub height: f32,
+    pub center_y: f32,
+    pub font_size: f32,
+    pub baseline: f32,
+}
+
 /// What the window's own caption buttons ask for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowCommand {
@@ -117,7 +126,7 @@ pub trait Platform {
     /// one goes back to this window, with a word, when the folder holds no repository (#27).
     fn open_window(&mut self, folder: &Path) {
         if let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe).arg(folder).spawn();
+            let _ = crate::app::launch::app_command(&exe).arg(folder).spawn();
         }
     }
     fn open_url(&mut self, url: &str);
@@ -143,6 +152,8 @@ pub trait Platform {
     fn title_bar_insets(&self) -> (f32, f32, f32) {
         (0.0, 0.0, 0.0)
     }
+    /// Match the host menu's text baseline and control centers.
+    fn inline_title_row(&self, _height: f32, _font_size: f32) -> Option<TitleRow> { None }
     /// The window has no system title bar: the interface draws the caption buttons in its top bar and marks where
     /// the window is dragged from.
     fn caption_buttons(&self) -> bool {

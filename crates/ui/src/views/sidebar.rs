@@ -8,11 +8,11 @@ use crate::app::project_tree;
 use crate::app::{self, ids, App, MenuItem, PlatformRequest, Popup};
 use crate::core::lang::l;
 use crate::core::lf;
-use crate::geom::{Color, Point, Rect};
+use crate::geom::{Color, Point, Rect, Size};
 use crate::icons::Icon;
 use crate::input::{Event, Key, MouseButton};
-use crate::paint::{Overflow, Weight};
-use crate::platform::Platform;
+use crate::paint::{Font, Overflow, TextStyle, Weight};
+use crate::platform::{Platform, TitleRow};
 use crate::text_field::FieldOutcome;
 use crate::ui::{Align, Id, Response, Ui};
 use crate::widgets::{badge, button, button_width, icon_button, scroll_area, ButtonKind};
@@ -33,30 +33,62 @@ pub fn sidebar(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dy
     }
 }
 
-fn selector(ui: &mut Ui, key: &str, rect: Rect, icon: Icon, color: Color, name: &str, tip: &str) -> Response {
+// Each breadcrumb keeps its own hit target and popup anchor, even at icon-only widths.
+fn title_font(ui: &Ui, row: Option<TitleRow>, weight: Weight) -> Font {
+    row.map_or_else(|| ui.theme.font_w(12.5, weight), |r| Font::ui(r.font_size).weight(weight))
+}
+
+fn selector(ui: &mut Ui, row: Option<TitleRow>, key: &str, rect: Rect, icon: Icon, name: &str, tip: &str, open: bool) -> Response {
     let t = ui.theme;
     let hit = ui.interact(Id::new(key), rect);
-    let base = t.workspace_background().lerp(t.panel, 0.36);
-    let fill = if hit.hovered { if t.dark { t.hover.over(base) } else { t.panel } } else { base };
-    ui.round(rect, t.panel_radius(), fill);
-    ui.painter.stroke_round_rect(rect.inset(0.5), t.panel_radius(), 1.0, t.text.alpha(if hit.hovered { 0.12 } else { 0.06 }));
-    let mut text = rect.inset_xy(t.s(if rect.w < t.s(60.0) { 4.0 } else { 6.0 }), 0.0);
-    if rect.w > t.s(53.0) && (rect.w >= t.s(74.0) || ui.text_width(name, t.font_w(12.0, Weight::Medium)) + t.s(44.0) <= rect.w) {
-        let glyph = text.take_left(t.s(13.0));
-        ui.icon(icon, Rect::new(glyph.x, glyph.center().y - glyph.w / 2.0, glyph.w, glyph.w), color);
-        text.take_left(t.s(4.0));
+    if open || hit.dragging {
+        ui.round(rect, t.panel_radius(), t.pressed);
+    } else if hit.hovered {
+        ui.round(rect, t.panel_radius(), t.hover);
     }
-    if text.w > t.s(27.0) && (rect.w >= t.s(60.0) || ui.text_width(name, t.font_w(12.0, Weight::Medium)) + t.s(13.0) <= text.w) {
-        let arrow = text.take_right(t.s(11.0));
-        ui.icon(Icon::ChevronDown, Rect::new(arrow.x, arrow.center().y - arrow.w / 2.0, arrow.w, arrow.w), t.text2);
-        text.take_right(t.s(2.0));
+    let lit = open || hit.hovered || hit.dragging;
+    let secondary = icon == Icon::Layers && !lit;
+    let ink = if secondary { t.text2 } else { t.text };
+    let color = if icon == Icon::Branch || lit { t.accent } else { t.text2 };
+    let size = t.s(14.0).min(rect.w);
+    if rect.w < t.s(46.0) {
+        ui.icon(icon, rect.centered(Size::new(size, size)), color);
+    } else {
+        let mut label = rect.inset_xy(t.s(6.0), 0.0);
+        let font = title_font(ui, row, if icon == Icon::Folder { Weight::Semibold } else { Weight::Medium });
+        let width = ui.text_width(name, font).ceil();
+        if rect.w >= t.s(76.0) || width + size + t.s(5.0) <= label.w {
+            ui.icon(icon, label.take_left(size).centered(Size::new(size, size)), color);
+            label.take_left(t.s(5.0));
+        }
+        let arrow = t.s(10.0);
+        if label.w >= width + arrow + t.s(3.0) {
+            let glyph = label.take_right(arrow).centered(Size::new(arrow, arrow));
+            ui.icon(Icon::ChevronDown, glyph, if lit { t.text } else { t.text3 });
+            label.take_right(t.s(3.0));
+        }
+        if let Some(row) = row {
+            let mut style = TextStyle::new(font);
+            style.max_width = Some(label.w.max(1.0));
+            style.overflow = Overflow::EllipsisMiddle;
+            let text = ui.text_layout(name, style);
+            ui.painter.text(text.as_ref(), Point::new(label.x, row.baseline - text.baseline()), ink);
+        } else {
+            ui.label_with(label, name, font, ink, Align::Left, Overflow::EllipsisMiddle);
+        }
     }
-    ui.label_with(text, name, t.font_w(12.0, Weight::Medium), t.text, Align::Left, Overflow::Ellipsis);
     ui.tooltip(&hit, tip);
     hit
 }
 
-pub(super) fn selectors(app: &mut App, vs: &mut ViewState, ui: &mut Ui, mut area: Rect) -> f32 {
+fn separator(ui: &mut Ui, rect: Rect) {
+    let t = ui.theme;
+    if rect.w >= t.s(6.0) {
+        ui.label_with(rect, "/", t.font(13.0), t.text3.alpha(0.75), Align::Center, Overflow::Clip);
+    }
+}
+
+pub(super) fn selectors(app: &mut App, vs: &mut ViewState, ui: &mut Ui, mut area: Rect, row: Option<TitleRow>) -> f32 {
     let t = ui.theme;
     let project = app.current_project();
     let current = project.map(|p| p.id);
@@ -64,20 +96,30 @@ pub(super) fn selectors(app: &mut App, vs: &mut ViewState, ui: &mut Ui, mut area
     let main = root.and_then(|id| app.project(id));
     let name = main.map_or_else(|| l("Projects", "项目"), |p| p.name.clone());
     let path = main.map_or_else(|| l("Select project", "选择项目"), |p| crate::core::ssh::display(&p.url));
-    let worktree = project.filter(|p| p.worktree_of.is_some()).map_or_else(|| l("Main", "主"), |p| p.name.clone());
+    let worktree = project.filter(|p| p.worktree_of.is_some()).map_or_else(|| l("Main", "主工作区"), |p| p.name.clone());
     let branch = project.map(|p| p.branch_label()).unwrap_or_default();
-    let gap = t.s(7.0);
-    let desired = |ui: &mut Ui, s: &str| ui.text_width(s, t.font_w(12.0, Weight::Medium)).ceil() + t.s(50.0);
-    let mut widths = [desired(ui, &name).clamp(t.s(94.0), t.s(205.0)).min(area.w), 0.0, 0.0];
+    let gap = if area.w >= t.s(120.0) { t.s(8.0) } else { 0.0 };
+    let font = title_font(ui, row, Weight::Medium);
+    // Padding, leading icon and dropdown arrow at the current scale.
+    let fixed = t.s(6.0) * 2.0 + t.s(14.0) + t.s(5.0) + t.s(3.0) + t.s(10.0) + 1.0;
+    let repo_w = ui.text_width(&name, font.weight(Weight::Semibold)).ceil() + fixed;
+    let mut widths = [repo_w.min(t.s(208.0)), 0.0, 0.0];
     if current.is_some() {
-        widths[1] = desired(ui, &worktree).min(t.s(144.0));
-        widths[2] = desired(ui, &branch).clamp(t.s(78.0), t.s(230.0));
+        widths[1] = (ui.text_width(&worktree, font).ceil() + fixed).min(t.s(156.0));
+        widths[2] = (ui.text_width(&branch, font).ceil() + fixed).min(t.s(240.0));
         let budget = (area.w - gap * 2.0).max(0.0);
-        let ratio = (budget / widths.iter().sum::<f32>()).min(1.0);
-        for width in &mut widths { *width = (*width * ratio).floor(); }
+        // Preserve an icon for each picker before sharing the available space between names.
+        let min = t.s(26.0).min(budget / 3.0);
+        if budget < t.s(202.0) {
+            widths[1] = min;
+        }
+        let ratio = ((budget - 3.0 * min) / (widths.iter().sum::<f32>() - 3.0 * min)).clamp(0.0, 1.0);
+        for width in &mut widths {
+            *width = (min + (*width - min) * ratio).floor();
+        }
     }
     let project_rect = area.take_left(widths[0]);
-    let hit = selector(ui, "project-picker", project_rect, Icon::Folder, t.accent, &name, &path);
+    let hit = selector(ui, row, "project-picker", project_rect, Icon::Folder, &name, &path, app.tabs.list.is_some());
     if hit.clicked {
         if app.tabs.list.is_some() {
             app.tabs.list = None;
@@ -92,17 +134,18 @@ pub(super) fn selectors(app: &mut App, vs: &mut ViewState, ui: &mut Ui, mut area
         let linked = app.projects.iter().any(|p| p.worktree_of == Some(root));
         project_menu(app, root, ui.mouse(), linked, false, true);
     }
-    area.take_left(gap);
+    separator(ui, area.take_left(gap));
     let workspace = area.take_left(widths[1]);
     let tip = format!("{} · {}", l("Worktree", "工作区"), app.project(id).map(|p| crate::core::ssh::display(&p.url)).unwrap_or_default());
-    if selector(ui, "worktree-picker", workspace, Icon::Layers, Color::hex(0x0AA381), &worktree, &tip).clicked {
+    let open = vs.branch_picker.as_ref().map(|p| p.is_worktree());
+    if selector(ui, row, "worktree-picker", workspace, Icon::Layers, &worktree, &tip, open == Some(true)).clicked {
         app.sync_worktrees(root, false);
         super::branch_picker::open_worktrees(vs, ui, id, root, workspace);
     }
-    area.take_left(gap);
+    separator(ui, area.take_left(gap));
     let area = area.take_left(widths[2]);
     let tip = format!("{} · {}", l("Switch branch", "切换分支"), branch);
-    if selector(ui, "branch-picker", area, Icon::Branch, Color::hex(0x8065EF), &branch, &tip).clicked {
+    if selector(ui, row, "branch-picker", area, Icon::Branch, &branch, &tip, open == Some(false)).clicked {
         super::branch_picker::open(vs, ui, id, area);
     }
     area.right()
@@ -869,69 +912,135 @@ pub(super) fn update_status(app: &mut App, ui: &mut Ui, rect: Rect) {
     }
 }
 
-/// Shown when there are no projects yet.
-pub fn welcome(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, area: Rect) {
-    let t = ui.theme;
-    let button_h = t.s(36.0);
-    let (glyph, y) = super::notice_layout(
-        ui,
-        area,
-        &l("Welcome to DiffLens", "欢迎使用 DiffLens"),
-        &l("A featherweight viewer for Git changes.", "一个极轻量的 Git 变更查看器。"),
-        button_h + t.s(18.0) + t.s(18.0) + t.s(26.0),
-    );
-    // The app's own icon, at the size in the icon nearest the pixels it covers.
+fn welcome_icon(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, glyph: Rect) {
     let pixels = (glyph.w * ui.painter.scale()).round() as u32;
     if app.app_icon.as_ref().is_none_or(|(p, _)| *p != pixels) {
         app.app_icon = platform.app_icon(pixels).map(|png| (pixels, crate::paint::ImageSource::new(png)));
     }
-    match &app.app_icon {
-        Some((_, icon)) => ui.painter.image(icon, glyph),
-        None => {
-            ui.round(glyph, t.s(12.0), Color::hex(0x2B2D35));
-            ui.icon(Icon::ArrowSwap, glyph.inset(t.s(11.0)), Color::hex(0x4C8DFF));
-        }
+    if let Some((_, icon)) = &app.app_icon {
+        ui.painter.image(icon, glyph);
+    } else {
+        ui.icon(Icon::Branch, glyph.inset(glyph.w * 0.12), ui.theme.accent);
     }
+}
 
-    let label = l("Add a Git Repository", "添加 Git 仓库");
+fn welcome_action(ui: &mut Ui, id: &str, bounds: Rect, icon: Icon, title: &str, shortcut: Option<&str>) -> bool {
+    let t = ui.theme;
+    let hit = ui.interact(Id::new(id), bounds);
+    let primary = shortcut.is_some();
+    let fill = if primary { t.accent } else { t.elevated };
+    let ink = if primary { t.on_accent } else { t.text };
+    let fill = if hit.dragging { t.pressed.over(fill) } else if hit.hovered { t.hover.over(fill) } else { fill };
+    ui.round(bounds, t.s(7.0), fill);
+    if !primary {
+        ui.painter.stroke_round_rect(bounds.inset(0.5), t.s(7.0), 1.0, t.hairline.lerp(t.text3, 0.25));
+    }
+    let font = if primary { t.font_w(14.0, Weight::Semibold) } else { t.font_w(12.5, Weight::Medium) };
+    let size = t.s(if primary { 18.0 } else { 16.0 });
+    let gap = t.s(7.0);
+    let width = ui.text_width(title, font).ceil() + size + gap;
+    let mut content = bounds.inset_xy(t.s(8.0), 0.0);
+    let caps = shortcut.unwrap_or_default();
+    let cap_w = components::key_caps_width(ui, caps, 11.0);
+    let extra = if cap_w > 0.0 && width + gap * 2.0 + cap_w <= content.w { gap * 2.0 + cap_w } else { 0.0 };
+    content = content.centered(Size::new((width + extra).min(content.w), content.h));
+    if extra > 0.0 {
+        let cap = content.take_right(cap_w).centered(Size::new(cap_w, t.s(19.0)));
+        ui.round(cap, t.s(4.0), ink.alpha(0.16));
+        ui.label_with(cap, caps, t.font_w(11.0, Weight::Medium), ink, Align::Center, Overflow::Clip);
+        content.take_right(gap * 2.0);
+    }
+    let glyph = content.take_left(size);
+    ui.icon(icon, glyph.centered(Size::new(size, size)), if primary || hit.hovered { ink } else { t.text2 });
+    content.take_left(gap);
+    ui.label(content, title, font, ink);
+    hit.clicked
+}
+
+fn recent_project(ui: &mut Ui, row: Rect, path: &Path) -> bool {
+    let t = ui.theme;
+    let hit = ui.interact(Id::new("welcome-recent").with(path), row);
+    if hit.hovered || hit.dragging {
+        ui.round(row, t.s(6.0), if hit.dragging { t.pressed } else { t.hover });
+    }
+    let mut text = row.inset_xy(t.s(8.0), 0.0);
+    let glyph = text.take_left(t.s(16.0));
+    ui.icon(Icon::Folder, glyph.centered(Size::new(glyph.w, glyph.w)), if hit.hovered { t.accent } else { t.text2 });
+    text.take_left(t.s(8.0));
+    let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
     let font = t.font_w(13.0, Weight::Medium);
-    let caps = &app.shortcut_label("project.add");
-    let caps_w = components::key_caps_width(ui, caps, 11.0);
-    let icon = t.s(14.0);
-    let w = t.s(16.0) + icon + t.s(8.0) + ui.text_width(&label, font).ceil() + t.s(8.0) + caps_w + t.s(16.0);
-    let b = Rect::new(area.center().x - w / 2.0, y, w, button_h).snapped(ui.painter.scale());
-    let r = ui.interact(Id::new("welcome-add"), b);
-    ui.round(b, t.s(9.0), if r.hovered { t.selection.alpha(1.5f32.min(1.0 / t.selection.a.max(0.01))) } else { t.selection });
-    let mut x = b.x + t.s(16.0);
-    ui.icon(Icon::Add, Rect::new(x, b.center().y - icon / 2.0, icon, icon), t.text);
-    x += icon + t.s(8.0);
-    let lw = ui.text_width(&label, font).ceil();
-    ui.label_with(Rect::new(x, b.y, lw + 1.0, b.h), &label, font, t.text, Align::Left, Overflow::Clip);
-    x += lw + t.s(8.0);
-    components::key_caps(ui, x, b.center().y, caps, 11.0);
-    if r.clicked {
+    let w = (ui.text_width(&name, font).ceil() + 1.0).min(text.w * 0.5);
+    ui.label(text.take_left(w), &name, font, t.text);
+    text.take_left(t.s(12.0));
+    if let Some(parent) = path.parent() {
+        ui.label_with(text, &parent.to_string_lossy(), t.font(12.0), t.text2, Align::Right, Overflow::EllipsisMiddle);
+    }
+    ui.tooltip(&hit, &path.to_string_lossy());
+    hit.clicked
+}
+
+/// The primary actions stay in view at large interface sizes, with recent repositories in the remaining space.
+pub fn welcome(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, area: Rect) {
+    let t = ui.theme;
+    let compact = area.h < t.s(320.0);
+    let glyph = if area.h < t.s(236.0) { 0.0 } else if compact { t.s(46.0) } else { t.s(74.0) };
+    let brand_h = if glyph > 0.0 { glyph + t.s(14.0) } else { 0.0 };
+    let heading_h = if compact { t.s(52.0) } else { t.s(86.0) };
+    let actions_h = t.s(122.0);
+    let base_h = brand_h + heading_h + actions_h;
+    let recent_header = t.s(50.0);
+    let row_h = t.s(34.0);
+    let available_rows = ((area.h - base_h - recent_header - t.s(24.0)) / row_h) as usize;
+    let count = app.settings.recent_projects.len().min(3).min(available_rows);
+    let height = base_h + if count > 0 { recent_header + count as f32 * row_h } else { 0.0 };
+    let width = t.s(332.0).min((area.w - t.s(24.0)).max(0.0));
+    let mut body = area.centered(Size::new(width, height)).snapped(ui.painter.scale());
+    if glyph > 0.0 {
+        welcome_icon(app, ui, platform, body.take_top(glyph).centered(Size::new(glyph, glyph)));
+        body.take_top(t.s(14.0));
+    }
+    let mut heading = body.take_top(heading_h);
+    ui.label_with(heading.take_top(t.s(36.0)), "DiffLens", t.font_w(28.0, Weight::Semibold), t.text, Align::Center, Overflow::Clip);
+    if !compact {
+        heading.take_top(t.s(4.0));
+        let detail = l("Review changes and explore Git history", "查看代码变更与提交历史");
+        ui.label_with(heading.take_top(t.s(22.0)), &detail, t.font(13.0), t.text2, Align::Center, Overflow::Ellipsis);
+    }
+    let mut actions = body.take_top(actions_h);
+    let open = l("Open Local Repository", "打开本地仓库");
+    let shortcut = app.shortcut_label("project.add");
+    if welcome_action(ui, "welcome-add", actions.take_top(t.s(42.0)), Icon::FolderOpen, &open, Some(&shortcut)) {
         app.present_add_project();
     }
-    ui.label_with(
-        Rect::new(area.x, b.bottom() + t.s(14.0), area.w, t.s(18.0)),
-        &l("…or drop folders anywhere in this window", "…或者把文件夹拖进这个窗口"),
-        t.font(12.0),
-        t.text3,
-        Align::Center,
-        Overflow::Ellipsis,
-    );
-    // A repository on another computer (#13).
-    let link = l("Add a repository over SSH…", "通过 SSH 添加仓库…");
-    let font = t.font(12.0);
-    let lw = ui.text_width(&link, font).ceil() + t.s(8.0);
-    let lr = Rect::new(area.center().x - lw / 2.0, b.bottom() + t.s(38.0), lw, t.s(20.0));
-    let hit = ui.interact(Id::new("welcome-add-ssh"), lr);
-    if hit.hovered {
-        ui.round(lr, t.s(5.0), t.hover);
+    actions.take_top(t.s(10.0));
+    let mut pair = actions.take_top(t.s(36.0));
+    let gap = t.s(10.0);
+    let clone = pair.take_left(((pair.w - gap) / 2.0).floor());
+    pair.take_left(gap);
+    let clone_title = if app.cloning { l("Cloning…", "正在克隆…") } else { l("Clone Repository", "克隆仓库") };
+    if welcome_action(ui, "welcome-clone", clone, Icon::ArrowDownload, &clone_title, None) {
+        app.present_clone();
     }
-    ui.label_with(lr, &link, font, t.accent, Align::Center, Overflow::Clip);
-    if hit.clicked {
+    if welcome_action(ui, "welcome-add-ssh", pair, Icon::Globe, &l("Connect via SSH", "通过 SSH 连接"), None) {
         app.present_add_ssh_project();
+    }
+    let drop = l("Or drop a repository folder anywhere in this window", "也可以将仓库文件夹拖到此窗口");
+    ui.label_with(actions.take_bottom(t.s(20.0)), &drop, t.font(12.0), t.text2, Align::Center, Overflow::Ellipsis);
+
+    if count > 0 {
+        let mut header = body.take_top(recent_header);
+        let title = header.take_bottom(t.s(26.0)).inset_xy(t.s(8.0), 0.0);
+        components::section_label(ui, title.x, title.center().y, title.w, &l("Recent Repositories", "最近打开的仓库"));
+        for path in app.settings.recent_projects.iter().take(count) {
+            if recent_project(ui, body.take_top(row_h), path) {
+                if path.is_dir() {
+                    app.add_projects(vec![path.clone()]);
+                } else {
+                    app.show_toast(l("Repository folder is unavailable", "仓库文件夹不可用"));
+                }
+                break;
+            }
+        }
     }
 }
 

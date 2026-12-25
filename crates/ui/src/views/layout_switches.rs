@@ -39,20 +39,26 @@ pub fn plan_rects(preset: Preset, drawn: &[Region], area: Rect, gap: f32) -> Vec
 /// dark one.
 pub fn draw_picture(ui: &mut Ui, preset: Preset, area: Rect) {
     let t = ui.theme;
-    for (region, rect) in plan_rects(preset, &Region::ALL, area, 2.0) {
-        let strength = match region {
-            Region::Viewer => 0.18,
-            Region::Sidebar => 0.32,
-            Region::List => 0.48,
-            Region::Graph => 0.56,
-            Region::Terminal => 0.74,
-        };
-        ui.round(rect.inset(1.0), t.s(2.0), t.text.alpha(strength));
+    if preset == Preset::Standard {
+        let label = crate::core::lang::l("Auto", "自动");
+        ui.label_with(area, &label, t.font(10.0), t.text, crate::ui::Align::Center, crate::paint::Overflow::Clip);
+    } else {
+        let regions = if preset == Preset::Combined { &Region::ALL[1..] } else { &Region::ALL[..] };
+        for (region, rect) in plan_rects(preset, regions, area, 2.0) {
+            let strength = match region {
+                Region::Viewer => 0.18,
+                Region::Sidebar => 0.32,
+                Region::List => 0.48,
+                Region::Graph => 0.56,
+                Region::Terminal => 0.74,
+            };
+            ui.round(rect.inset(1.0), t.s(2.0), t.text.alpha(strength));
+        }
     }
     ui.painter.stroke_round_rect(area.inset(0.5), t.s(4.0), 1.0, t.text.alpha(0.55));
 }
 
-/// The three floor plans in a row, small, for Settings: the one in use outlined.
+/// The floor plans in a row, small, for Settings: the one in use outlined.
 pub fn settings_choices(app: &mut App, ui: &mut Ui, right: f32, cy: f32) {
     let t = ui.theme;
     let size = Size::new(t.s(36.0), t.s(26.0));

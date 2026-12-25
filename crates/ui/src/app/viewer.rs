@@ -998,6 +998,7 @@ impl Viewer {
                         self.events.push(ViewerEvent::Exit);
                     }
                 }
+                CanvasAction::FocusHunk(index) => self.focus(index, true),
                 CanvasAction::RevertHunk(index) => {
                     if self.can_revert_hunks() {
                         self.canvas.focused_hunk = Some(index);

@@ -1,7 +1,8 @@
-"""Check the Windows shell icon in the built PE without running the program."""
+"""Check the Windows shell icon and application manifest without running the PE."""
 from pathlib import Path
 from struct import unpack_from
 import sys
+import xml.etree.ElementTree as ET
 
 exe = Path(sys.argv[1]).read_bytes()
 ico = (Path(__file__).resolve().parents[1] / 'assets/icon.ico').read_bytes()
@@ -46,3 +47,12 @@ for i in range(count):
         sys.exit(f'Windows icon frame {i} does not match assets/icon.ico')
     sizes.append(ico[src] or 256)
 print('Verified embedded Windows icon sizes (px):', *sizes)
+
+if 24 not in directory(0):
+    sys.exit('Missing Windows application manifest')
+manifest = ET.fromstring(resource(24, 1))  # RT_MANIFEST, CREATEPROCESS_MANIFEST_RESOURCE_ID
+ns = {'asm': 'urn:schemas-microsoft-com:asm.v3',
+      'ws': 'http://schemas.microsoft.com/SMI/2020/WindowsSettings'}
+if manifest.findtext('asm:application/asm:windowsSettings/ws:heapType', namespaces=ns) != 'SegmentHeap':
+    sys.exit('Missing SegmentHeap setting in the Windows application manifest')
+print('Verified Windows SegmentHeap manifest')

@@ -181,6 +181,90 @@ fn windows_menu_sits_under_dialog_dimming_and_picker_shadows() {
 }
 
 #[test]
+fn windows_defers_terminal_fonts_until_the_panel_opens() {
+    let mut settings = Settings::default();
+    settings.terminal_font = Some(platform::DEFAULT_MONO.into());
+    let mut h = Harness::new(settings);
+    h.app.windows_chrome = true;
+    let opts = h.app.options();
+    assert!(h.app.terminal_fonts_deferred);
+    assert!(
+        opts.fonts.stacks.is_empty(),
+        "hidden terminal loaded a font stack"
+    );
+    h.step();
+    assert_eq!(h.app.terminal, cpui::FontKind::Mono);
+    h.app.workspace.terminals.visible = true;
+    h.step();
+    assert!(!h.app.terminal_fonts_deferred);
+    assert_eq!(h.app.terminal, cpui::FontKind::Custom(0));
+
+    let mut settings = Settings::default();
+    settings.terminal_visible = true;
+    settings.terminal_font = Some(platform::DEFAULT_MONO.into());
+    let mut restored = DiffLens::new(settings);
+    restored.windows_chrome = true;
+    assert_eq!(restored.options().fonts.stacks.len(), 1);
+}
+
+#[test]
+fn windows_selectors_and_menu_share_a_text_baseline() {
+    // Match the first menu title so descenders never affect the comparison.
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path().canonicalize().unwrap().join("File");
+    fs::rename(fixture().path(), &repo).unwrap();
+    assert!(
+        Command::new("git")
+            .current_dir(&repo)
+            .args(["branch", "-m", "File"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut settings = Settings::default();
+    settings.projects.push(repo);
+    settings.appearance = diffcode_ui::app::settings::Appearance::Dark;
+    let mut h = Harness::new(settings);
+    h.app.windows_chrome = true;
+    h.until(|a| a.viewer.hunk_count() > 0 && a.current_project().unwrap().branch_label() == "File");
+    for (width, font, scale) in [
+        (1240., 13., 1.),
+        (700., 13., 1.25),
+        (1240., 15., 1.5),
+        (1240., 17., 2.),
+    ] {
+        h.app.workspace.settings.ui_font_size = font;
+        h.target = Offscreen::new(width, 440., scale).unwrap();
+        h.step();
+        h.step();
+        h.snapshot(&format!("title-{}", (scale * 100.) as u32));
+        let title = h.app.workspace.views.title_space;
+        let shot = h.target.snapshot();
+        let pixel = |x: f32| (x * scale).round() as usize;
+        let bottom = |from, to| {
+            (0..pixel(title.h))
+                .rev()
+                .find(|y| {
+                    let offset = y * shot.width as usize;
+                    shot.pixels[offset + pixel(from)..offset + pixel(to)]
+                        .iter()
+                        .any(|c| ((c >> 16) & 255) >= 176)
+                })
+                .expect("visible label")
+        };
+        let menu = bottom(title.x + 12., title.x + 32.);
+        let repo = bottom(30. * font / 13., 47. * font / 13.);
+        let branch = bottom(title.x - 45. * font / 13., title.x - 12.);
+        for y in [repo, branch] {
+            assert!(
+                y.abs_diff(menu) <= 1,
+                "width={width}, scale={scale}, repo={repo}, branch={branch}, menu={menu}"
+            );
+        }
+    }
+}
+
+#[test]
 fn windows_title_contains_menus_and_window_controls_even_with_no_sidebar() {
     let repo = fixture();
     let mut settings = Settings::default();
@@ -320,7 +404,7 @@ fn docked_graph_tracks_branches_search_and_project_selection() {
     assert_eq!(h.app.workspace.popup, None);
     assert!(h.app.workspace.git_graph.lane_count >= 2);
     h.snapshot("workspace");
-    h.click(1000., 646.);
+    h.click(1000., 678.);
     h.until(|a| !a.viewer.is_loading && a.viewer.request.as_ref().is_some_and(|r| {
         matches!(&r.source, diffcode_ui::core::diff::Source::Commit { hash, .. } if hash == &a.git_graph.rows[0].commit.hash)
     }));
@@ -328,14 +412,14 @@ fn docked_graph_tracks_branches_search_and_project_selection() {
         h.app.workspace.current_project().unwrap().tab,
         diffcode_ui::app::project::ProjectTab::Changes
     );
-    h.click(492., 117.);
+    h.click(120., 117.);
     h.until(|a| {
         !a.viewer.is_loading
             && a.viewer.request.as_ref().is_some_and(|r| {
                 matches!(&r.source, diffcode_ui::core::diff::Source::Worktree { .. })
             })
     });
-    h.click(365., 463.);
+    h.click(365., 530.);
     h.ctx.input.text.push_str("Personalize");
     h.step();
     h.until(|a| {
@@ -344,7 +428,7 @@ fn docked_graph_tracks_branches_search_and_project_selection() {
     });
     h.key(Shortcut::new(cpui::Key::Escape));
     h.until(|a| a.git_graph.rows.len() == 4);
-    h.click(399., 524.);
+    h.click(399., 591.);
     // Enter can precede the background request for this commit's file list.
     h.key(Shortcut::new(cpui::Key::Enter));
     h.until(|a| !a.viewer.is_loading && a.viewer.request.as_ref().is_some_and(|r| {
@@ -397,7 +481,181 @@ fn docked_graph_tracks_branches_search_and_project_selection() {
 }
 
 #[test]
-fn bottom_tools_share_the_dock_across_all_three_layouts() {
+fn adaptive_workspace_preserves_preferences_across_breakpoints() {
+    use diffcode_ui::layout::Preset;
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path().canonicalize().unwrap().join("DiffLens");
+    fs::rename(fixture().path(), &repo).unwrap();
+    let before = r#"use std::path::Path;
+
+pub struct Workspace {
+    pub root: String,
+    pub recent: Vec<String>,
+}
+
+impl Workspace {
+    pub fn open(&mut self, path: &Path) {
+        let name = path.display().to_string();
+        self.root = name.clone();
+        self.recent.push(name);
+    }
+
+    pub fn title(&self) -> &str {
+        &self.root
+    }
+
+    pub fn clear(&mut self) {
+        self.recent.clear();
+    }
+}
+"#;
+    fs::write(repo.join("lib.rs"), before).unwrap();
+    assert!(
+        Command::new("git")
+            .current_dir(&repo)
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.org",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "commit",
+                "-qam",
+                "Remember recently opened repositories",
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let after = before.replace("pub struct", "const LIMIT: usize = 6;\n\npub struct")
+        .replace("self.recent.push(name);", "self.recent.retain(|p| p != &name);\n        self.recent.insert(0, name);\n        self.recent.truncate(LIMIT);")
+        .replace("&self.root\n", "Path::new(&self.root)\n            .file_name()\n            .and_then(|s| s.to_str())\n            .unwrap_or(&self.root)\n");
+    fs::write(repo.join("lib.rs"), after).unwrap();
+    fs::create_dir(repo.join("src")).unwrap();
+    for file in ["history", "sidebar", "settings", "workspace", "viewer"] {
+        fs::write(repo.join(format!("src/{file}.rs")), "pub mod tests {}\n").unwrap();
+    }
+    let mut settings = Settings::default();
+    settings.projects.push(repo);
+    let sizes = settings.sizes;
+    let mut h = Harness::new(settings);
+    h.until(|a| {
+        a.viewer.hunk_count() >= 3
+            && a.git_graph
+                .details
+                .as_ref()
+                .is_some_and(|d| d.branches.is_some())
+    });
+    assert!(h.app.workspace.combined_sidebar);
+    assert!(!h.app.workspace.files_tab);
+    h.snapshot("review");
+    h.click(1185., 58.);
+    for label in ["Pin Tools to Toolbar…", "Soft-Wrap Lines"] {
+        let mut menu = h.app.workspace.menu.take().unwrap();
+        let item = menu.items.iter_mut().find(|i| i.title == label).unwrap();
+        item.action.take().unwrap()(&mut h.app.workspace);
+        h.step();
+    }
+    assert_eq!(h.app.workspace.settings.pinned_diff_tools, ["wrap"]);
+    h.click(297., 530.);
+    h.step();
+    assert!(h.app.workspace.settings.graph_branches_hidden);
+    h.click(26., 530.);
+    h.step();
+    assert!(!h.app.workspace.settings.graph_branches_hidden);
+    h.click(28., 58.);
+    h.step();
+    assert!(h.app.workspace.files_tab);
+    h.snapshot("review-files");
+    h.key(Shortcut::command('2'));
+    h.step();
+    assert!(!h.app.workspace.files_tab);
+    h.key(Shortcut::command('2'));
+    assert!(h.app.workspace.navigation_collapsed);
+    h.key(Shortcut::command('1'));
+    assert!(!h.app.workspace.navigation_collapsed);
+    assert!(h.app.workspace.files_tab);
+    h.key(Shortcut::command('k'));
+    h.step();
+    assert!(!h.app.workspace.files_tab);
+    assert_eq!(
+        h.app.workspace.focus,
+        Some(diffcode_ui::app::ids::commit_message())
+    );
+    h.snapshot("review-commit");
+    h.app.workspace.focus_viewer();
+    for width in [1600., 1599., 1200., 1199., 900., 899., 700., 1240.] {
+        h.target = Offscreen::new(width, 740., 1.).unwrap();
+        h.step();
+        h.step();
+        let a = &h.app.workspace;
+        assert_eq!(a.combined_sidebar, width < 1600.);
+        assert_eq!(a.tabbed_dock, width < 1200.);
+        assert_eq!(a.viewer.unified, width < 900.);
+        assert_eq!(a.settings.layout, Preset::Standard);
+        assert_eq!(a.settings.sizes, sizes);
+        if width == 1600. {
+            h.snapshot("review-wide");
+        } else if width == 700. {
+            h.snapshot("review-small");
+            h.click(260., 58.);
+            h.step();
+            assert!(h.app.workspace.navigation_collapsed);
+            h.click(20., 58.);
+            assert!(!h.app.workspace.navigation_collapsed);
+        }
+    }
+    h.app.workspace.set_layout(Preset::Columns);
+    h.app.workspace.toggle_maximize_viewer();
+    h.step();
+    assert_eq!(h.app.workspace.current_preset(), Some(Preset::PreviewOnly));
+    h.app.workspace.toggle_maximize_viewer();
+    assert_eq!(h.app.workspace.current_preset(), Some(Preset::Columns));
+    h.app.workspace.toggle_unified();
+    h.app.workspace.settings.dock_split = Some(false);
+    h.step();
+    assert!(!h.app.workspace.combined_sidebar);
+    assert!(h.app.workspace.viewer.unified && h.app.workspace.tabbed_dock);
+    h.app.workspace.set_layout(Preset::Combined);
+    h.target = Offscreen::new(1680., 900., 1.).unwrap();
+    h.step();
+    assert!(h.app.workspace.combined_sidebar);
+    assert!(h.app.workspace.viewer.unified && h.app.workspace.tabbed_dock);
+}
+
+#[test]
+fn tabbed_tools_keep_the_shell_alive_and_restore_focus() {
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    settings.dock_split = Some(false);
+    #[cfg(unix)]
+    {
+        settings.terminal_shell = Some("/bin/sh".into());
+    }
+    let mut h = Harness::new(settings);
+    h.until(|a| a.git_graph.details.is_some());
+    h.key(Shortcut::command('5'));
+    h.until(|a| a.terminal_has_focus() && !a.terminals.pane_rects.is_empty());
+    let session = h.app.workspace.shown_terminal().unwrap();
+    h.key(Shortcut::command('4'));
+    h.step();
+    assert!(h.app.workspace.terminals.pane_rects.is_empty());
+    assert!(!h.app.workspace.terminal_has_focus());
+    assert!(h.app.workspace.history_tab);
+    h.key(Shortcut::command('5'));
+    h.step();
+    assert_eq!(h.app.workspace.shown_terminal(), Some(session));
+    assert!(h.app.workspace.terminal_has_focus());
+    assert!(!h.app.workspace.terminals.pane_rects.is_empty());
+    h.app.workspace.terminals.terminate_all();
+}
+
+#[test]
+fn bottom_tools_share_the_dock_across_all_layouts() {
     use Region::*;
     use diffcode_ui::layout::{Preset, Region};
     let repo = fixture();
@@ -406,7 +664,7 @@ fn bottom_tools_share_the_dock_across_all_three_layouts() {
     settings.terminal_shell = Some("/bin/sh".into());
     let mut h = Harness::new(settings);
     h.until(|a| a.git_graph.rows.len() == 1 && a.viewer.hunk_count() > 0);
-    h.click(1189., 725.);
+    h.click(1132., 725.);
     h.until(|a| !a.terminals.pane_rects.is_empty());
     let pane = h.app.workspace.terminals.pane_rects[0].1;
     assert!(pane.x > 620. && pane.y > 350.);
@@ -415,21 +673,21 @@ fn bottom_tools_share_the_dock_across_all_three_layouts() {
         h.app.workspace.set_layout(preset);
         h.step();
         let shown = h.app.workspace.shown_regions();
-        assert_eq!(shown.contains(&List), preset == Preset::Standard);
+        assert_eq!(shown.contains(&List), preset.shows(List));
         assert_eq!(shown.contains(&Sidebar), preset != Preset::PreviewOnly);
         assert!(shown.ends_with(&[Viewer, Graph, Terminal]));
     }
     h.click(1219., 725.);
     h.step();
     assert_eq!(h.app.workspace.shown_regions(), [Graph, Terminal]);
-    h.click(1159., 725.);
+    h.click(1046., 725.);
     h.step();
     assert_eq!(h.app.workspace.shown_regions(), [Terminal]);
-    h.click(1189., 725.);
+    h.click(1132., 725.);
     h.step();
     assert_eq!(h.app.workspace.shown_regions(), [Viewer]);
     assert!(!h.app.workspace.tools_maximized);
-    h.click(1159., 725.);
+    h.click(1046., 725.);
     h.step();
     assert_eq!(h.app.workspace.shown_regions(), [Viewer, Graph]);
     h.app.workspace.terminals.terminate_all();
@@ -515,19 +773,19 @@ fn file_history_opens_in_graph_alongside_changes() {
     });
     assert!(h.app.workspace.settings.graph_visible);
     h.snapshot("file-history");
-    h.click(1085., 465.);
+    h.click(1085., 530.);
     h.step();
     assert_eq!(
         h.app.workspace.settings.log_details,
         diffcode_ui::app::settings::LogDetails::Message
     );
-    h.click(990., 465.);
+    h.click(990., 530.);
     h.step();
     assert_eq!(
         h.app.workspace.settings.log_details,
         diffcode_ui::app::settings::LogDetails::All
     );
-    h.click(365., 463.);
+    h.click(365., 530.);
     h.ctx.input.text.push_str("no-matching-subject");
     h.step();
     assert_eq!(
@@ -543,7 +801,7 @@ fn file_history_opens_in_graph_alongside_changes() {
         a.current_project()
             .is_some_and(|p| p.commits.len() == 1 && !p.commit_files.is_empty())
     });
-    h.click(492., 117.);
+    h.click(120., 117.);
     h.until(|a| {
         a.viewer
             .request
@@ -626,7 +884,7 @@ fn footer_omits_commit_and_right_controls_open_their_panels() {
     assert!(h.app.workspace.list_visible);
     assert_eq!(h.app.workspace.focus, Some(ids::commit_message()));
     assert!(!h.app.workspace.current_project().unwrap().is_committing);
-    for (x, popup) in [(1129., Popup::Keymap), (1099., Popup::Settings)] {
+    for (x, popup) in [(988., Popup::Keymap), (958., Popup::Settings)] {
         h.click(x, 725.);
         h.step();
         assert_eq!(h.app.workspace.popup, Some(popup));
@@ -849,6 +1107,14 @@ fn welcomes_and_opens_ssh_dialog() {
     h.step();
     h.step();
     h.snapshot("welcome");
+    h.click(530., 475.);
+    let dialog = h.app.workspace.dialog.as_ref().unwrap();
+    assert_eq!(dialog.title, "Clone repository");
+    let input = dialog.input.as_ref().unwrap();
+    assert!((input.problem)("https://host/path/project.git").is_none());
+    assert!((input.problem)("../project").is_some());
+    h.key(Shortcut::new(cpui::Key::Escape));
+    h.step();
     h.click(764., 475.);
     assert_eq!(h.app.workspace.popup, Some(Popup::Dialog));
 }
@@ -920,7 +1186,7 @@ fn commits_only_in_the_temporary_repository() {
         .dropped
         .push(repo.path().canonicalize().unwrap());
     h.until(|app| app.viewer.hunk_count() > 0);
-    h.click(490., 323.);
+    h.click(110., 446.);
     h.ctx.input.text.push_str("Update greeting");
     h.step();
     assert_eq!(
@@ -1269,7 +1535,7 @@ fn nerd_fonts_draw_the_prompt_icons_mono_cuts_first() {
         "Nerdy Sans",
         "Info NFT",
     ];
-    let order = text::ordered_icon_families(installed.iter().map(|s| s.to_string()).collect());
+    let order = text::ordered_icon_families(installed);
     assert_eq!(
         order,
         [
@@ -1282,9 +1548,7 @@ fn nerd_fonts_draw_the_prompt_icons_mono_cuts_first() {
             "Cascadia Mono PL"
         ]
     );
-    assert!(
-        text::ordered_icon_families(vec!["Consolas".into(), "Cascadia Mono".into()]).is_empty()
-    );
+    assert!(text::ordered_icon_families(["Consolas", "Cascadia Mono"]).is_empty());
 }
 
 #[test]
@@ -1634,14 +1898,13 @@ fn lightweight_icon_discovery_keeps_the_cpui_fallbacks() {
     let original = text::ordered_icon_families(
         cpui_render::installed_fonts()
             .iter()
-            .map(|f| f.name.clone())
-            .collect(),
+            .map(|f| f.name.as_str()),
     );
     let names = platform::icon_families();
     for name in original {
         assert!(names.contains(&name), "missing {name}");
     }
-    let (set, kind) = DiffLens::font_set(&Settings::default());
+    let (set, kind) = DiffLens::font_set(&Settings::default(), true);
     if !names.is_empty() {
         assert_eq!(kind, cpui::FontKind::Custom(0));
         let system = cpui::FontSystem::new(&set).unwrap();
@@ -1693,7 +1956,7 @@ fn graph_detail_modes_share_the_search_row_and_keep_the_selected_commit() {
         (1180., LogDetails::Files, "graph-files"),
         (990., LogDetails::All, "graph-all"),
     ] {
-        h.click(x, 465.);
+        h.click(x, 530.);
         h.step();
         assert_eq!(h.app.workspace.settings.log_details, mode);
         assert_eq!(h.app.workspace.git_graph.selected_commit_id, hash);
@@ -1730,7 +1993,7 @@ fn graph_message_receives_wheel_over_selectable_text() {
     h.step();
     let id = Id::new("graph-details-scroll");
     for delta in [60., -60.] {
-        h.ctx.input.pointer = Some((1000., 507.));
+        h.ctx.input.pointer = Some((1000., 570.));
         h.ctx.input.scroll = delta;
         h.step();
         h.step();
@@ -1788,6 +2051,7 @@ fn panel_shortcuts_toggle_independently_even_with_terminal_focus() {
     use diffcode_ui::layout::Region::*;
     let repo = fixture();
     let mut settings = Settings::default();
+    settings.layout = diffcode_ui::layout::Preset::Columns;
     settings.projects.push(repo.path().canonicalize().unwrap());
     settings.appearance = diffcode_ui::app::settings::Appearance::Light;
     #[cfg(unix)]

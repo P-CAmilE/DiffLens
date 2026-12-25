@@ -17,7 +17,7 @@ CROSS_DIR="${DIFFLENS_CROSS_DIR:-$HOME/.cache/difflens-cross}"
 TOOLCHAIN="$CROSS_DIR/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal"
 SHIMS="$CROSS_DIR/shims"
 
-for tool in cargo rustup curl tar; do
+for tool in cargo rustup curl tar python3; do
   command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 1; }
 done
 
@@ -53,4 +53,5 @@ cargo build --release --locked -p difflens --target "$TARGET"
 exe="target/$TARGET/release/difflens.exe"
 [ -f "$exe" ] || { echo "the build produced no $exe" >&2; exit 1; }
 file "$exe"
+python3 scripts/check-windows-icon.py "$exe"
 printf '%s\n' "$PWD/$exe"

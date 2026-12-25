@@ -79,6 +79,10 @@ fn score(query: &str, name: &str) -> Option<i64> {
 }
 
 impl Picker {
+    pub(super) fn is_worktree(&self) -> bool {
+        self.root.is_some()
+    }
+
     fn new(project: ProjectId, anchor: Rect, previous_focus: Option<Id>) -> Self {
         Self {
             project,

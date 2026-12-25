@@ -276,6 +276,7 @@ pub fn default_commands(app: &App) -> Vec<Command> {
     let mut list = vec![
         // File
         Command::new("project.add", l("Add Project…", "添加项目…"), Icon::FolderOpen, File, |a| a.present_add_project()).key(Char('n'), CTRL),
+        Command::new("project.clone", l("Clone Repository…", "克隆仓库…"), Icon::FolderOpen, File, |a| a.present_clone()),
         Command::new("project.addSSH", l("Add Repository over SSH…", "通过 SSH 添加仓库…"), Icon::Globe, File, |a| a.present_add_ssh_project()),
         Command::new("project.openWindow", l("Open Folder in New Window…", "在新窗口中打开文件夹…"), Icon::FolderOpen, File, |a| {
             a.present_open_window()
@@ -321,6 +322,8 @@ pub fn default_commands(app: &App) -> Vec<Command> {
         Command::new("view.closeFile", l("Close File", "关闭文件"), Icon::Dismiss, View, |a| a.close_viewer_file()),
         // Each floor plan (#43), by name: "Layout: Terminal Right".
         Command::new("view.layout.standard", layout_title(Preset::Standard), Icon::Window, View, |a| a.set_layout(Preset::Standard)),
+        Command::new("view.layout.combined", layout_title(Preset::Combined), Icon::Window, View, |a| a.set_layout(Preset::Combined)),
+        Command::new("view.layout.columns", layout_title(Preset::Columns), Icon::Window, View, |a| a.set_layout(Preset::Columns)),
         Command::new("view.layout.withoutChanges", layout_title(Preset::WithoutChanges), Icon::Window, View, |a| a.set_layout(Preset::WithoutChanges)),
         Command::new("view.layout.previewOnly", layout_title(Preset::PreviewOnly), Icon::Window, View, |a| a.set_layout(Preset::PreviewOnly)),
         Command::new("view.unified", l("Toggle Side-by-Side / Unified", "切换 并排 / 合并 视图"), Icon::SplitHorizontal, View, |a| a.toggle_unified())

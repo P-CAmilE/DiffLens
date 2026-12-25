@@ -110,6 +110,7 @@ pub enum Inclusion {
 pub enum CanvasAction {
     /// Escape with nothing to drop: back to the list the file was picked from.
     Exit,
+    FocusHunk(usize),
     RevertHunk(usize),
     ToggleCommitHunk(usize),
     ResolveConflict(usize, ConflictChoice),
@@ -155,6 +156,7 @@ impl CodeFont {
 enum Drag {
     None,
     Ruler,
+    RulerMark(usize),
     Select,
     HScroll { grab: f32 },
     /// The line between the sides, grabbed this far right of where the left side ends.
@@ -2309,6 +2311,8 @@ impl CodeCanvas {
                     let index = if last { doc.hunks().len() - 1 } else { 0 };
                     let line = doc.hunks()[index].right_start;
                     self.focused_hunk = Some(index);
+                    // The header drew its position before layout chose the initial change.
+                    ui.request_repaint();
                     // Ready to type where the change is.
                     self.place_caret(line, 0);
                     let row = self.hunk_row(index);
@@ -2386,6 +2390,16 @@ impl CodeCanvas {
                 && mouse.x < self.annotation_x() + self.annotation_width();
             let over_ruler = mouse.x >= self.bounds.w - RULER;
             let over_hscroll = self.max_x() > 0.0 && mouse.y >= self.bounds.h - HSCROLL;
+            let mark = if over_ruler { self.ruler_hit(mouse.y) } else { None };
+            let anchor = crate::ui::Response { rect: Rect::new(ui.mouse().x, ui.mouse().y, 1.0, 1.0), ..*r };
+            if let Some(index) = mark {
+                let n = index + 1;
+                ui.tooltip(&anchor, &crate::core::lf!("Go to change {n}", "跳到第 {n} 处差异"));
+            } else if self.hovered_tick.is_some() {
+                ui.tooltip(&anchor, &l("Include or exclude this change in the commit", "在提交中包含或排除这一处变更"));
+            } else if self.hovered_revert.is_some() {
+                ui.tooltip(&anchor, &l("Roll back this change", "回滚这一处变更"));
+            }
             if self.hovered_revert.is_some()
                 || self.hovered_tick.is_some()
                 || self.hovered_conflict.is_some()
@@ -2393,6 +2407,7 @@ impl CodeCanvas {
                 || self.hovered_fold.is_some()
                 || self.hovered_arrow.is_some()
                 || self.hovered_run
+                || mark.is_some()
             {
                 ui.set_cursor(CursorIcon::Hand);
             } else if !over_hscroll && self.divider_rect().is_some_and(|d| d.contains(mouse)) {
@@ -2447,8 +2462,12 @@ impl CodeCanvas {
             self.goal_x = None;
             self.blink_from = Instant::now();
             if mouse.x >= self.bounds.w - RULER {
-                self.drag = Drag::Ruler;
-                self.scroll_ruler(mouse.y);
+                if let Some(index) = self.ruler_hit(mouse.y) {
+                    self.drag = Drag::RulerMark(index);
+                } else {
+                    self.drag = Drag::Ruler;
+                    self.scroll_ruler(mouse.y);
+                }
                 return;
             }
             if self.max_x() > 0.0 && mouse.y >= self.bounds.h - HSCROLL {
@@ -2535,6 +2554,10 @@ impl CodeCanvas {
         if r.dragging {
             match self.drag {
                 Drag::Ruler => self.scroll_ruler(mouse.y),
+                Drag::RulerMark(_) if (ui.mouse().y - ui.press_pos().y).abs() > 3.0 => {
+                    self.drag = Drag::Ruler;
+                    self.scroll_ruler(mouse.y);
+                }
                 Drag::HScroll { .. } => self.drag_hscroll(mouse.x),
                 Drag::Divider { grab } => {
                     self.set_split(self.split_ending_left_at(mouse.x - grab));
@@ -2565,6 +2588,10 @@ impl CodeCanvas {
             let at = local(*pos);
             let drag = std::mem::replace(&mut self.drag, Drag::None);
             match drag {
+                Drag::RulerMark(index) if self.bounds.contains(*pos) && at.x >= self.bounds.w - RULER && self.ruler_hit(at.y) == Some(index) => {
+                    self.actions.push(CanvasAction::FocusHunk(index));
+                    ui.request_repaint();
+                }
                 Drag::Divider { .. } => self.actions.push(CanvasAction::DividerMoved(Some(self.split))),
                 Drag::Tick(h) => {
                     if self.tick_hit(at) == Some(h) {
@@ -2609,6 +2636,36 @@ impl CodeCanvas {
     fn ruler_scale(&self) -> f32 {
         let total = self.scroll_units() as f32 + self.bottom_padding() / self.lh();
         self.lh().min(self.bounds.h / total.max(1.0))
+    }
+
+    /// Geometry shared by painting and picking, including wrapped lines and folded blocks.
+    fn ruler_mark(&self, doc: &DiffDocument, index: usize, scale: f32) -> Range<f32> {
+        let row = self.hunk_rows[index];
+        let hunk = &doc.hunks()[index];
+        let (start, span) = match self.wrapping() {
+            Some(w) => w.hunk_units(doc, index, row),
+            None if self.mode() == Mode::Unified => (row, hunk.left_count + hunk.right_count),
+            None => (row, hunk.left_count.max(hunk.right_count)),
+        };
+        let y = start as f32 * scale;
+        y..y + (span as f32 * scale).max(3.0)
+    }
+
+    /// For overlapping marks, the one painted last is on top.
+    fn ruler_hit(&self, y: f32) -> Option<usize> {
+        let doc = self.doc.as_ref()?;
+        let scale = self.ruler_scale();
+        let (mut low, mut high) = (0, self.hunk_rows.len());
+        while low < high {
+            let mid = (low + high) / 2;
+            if self.ruler_mark(doc, mid, scale).start <= y {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        let index = low.checked_sub(1)?;
+        self.ruler_mark(doc, index, scale).contains(&y).then_some(index)
     }
 
     fn scroll_ruler(&mut self, y: f32) {
@@ -2694,9 +2751,12 @@ impl CodeCanvas {
 
         // Change bands, the marks of changes with no lines on this side, lines left out of the commit, the focus bar.
         let mut words: Vec<(Rect, Color)> = Vec::new();
+        let mut focus_bars = Vec::new();
         let hidden_row = |row: usize| self.wrapping().is_some_and(|w| w.is_folded(pane, row));
         match mode {
             Mode::SideBySide => {
+                // A replacement is a removal on the left and an addition on the right, just as in unified mode.
+                let (line_color, word_color) = if pane == Side::Left { (c.removed_line, c.removed_word) } else { (c.added, c.added_word) };
                 let mut index = Self::first_hunk(doc, pane, rows.start);
                 while index < doc.hunks().len() {
                     let hunk = &doc.hunks()[index];
@@ -2704,10 +2764,10 @@ impl CodeCanvas {
                     if start > rows.end {
                         break;
                     }
-                    let kind = hunk.kind();
                     if n == 0 {
                         if !self.hides_boundary(pane, start) {
-                            ui.fill(Rect::new(band.x, y_of(start) - 1.0, band.w, 2.0), c.mark(kind));
+                            let mark = if pane == Side::Left { c.added_mark } else { c.removed_mark };
+                            ui.fill(Rect::new(band.x, y_of(start) - 1.0, band.w, 2.0), mark);
                         }
                     } else {
                         let a = start.max(rows.start);
@@ -2717,14 +2777,14 @@ impl CodeCanvas {
                             // Folded rows show nothing of their own: a fold's bar stands in for them, in the colour of a
                             // change it hides.
                             for run in self.shown_runs(pane, a..b) {
-                                ui.fill(Rect::new(band.x, y_of(run.start), band.w, y_of(run.end) - y_of(run.start)), c.line(kind));
+                                ui.fill(Rect::new(band.x, y_of(run.start), band.w, y_of(run.end) - y_of(run.start)), line_color);
                                 if let Some(t) = ticks {
                                     self.fill_excluded(ui, t, pane, run.clone(), (pane, run.start, top), band, c);
                                 }
                             }
                             if self.focused_hunk == Some(index) {
-                                let x = if pane == Side::Left { band.right() - 2.5 } else { band.x };
-                                words.push((Rect::new(x, r.y, 2.5, r.h), c.mark(kind)));
+                                let x = if pane == Side::Left { band.right() - 3.0 } else { band.x };
+                                focus_bars.push(Rect::new(x, r.y, 3.0, r.h));
                             }
                             let inline = if pane == Side::Left { &hunk.left_inline } else { &hunk.right_inline };
                             for line in a..b.min(start + inline.len()) {
@@ -2733,7 +2793,7 @@ impl CodeCanvas {
                                 }
                                 for range in &inline[line - start] {
                                     for r in self.range_rects(ui, pane, line, range.start as usize..range.end as usize, y_of(line), text.x - sx) {
-                                        words.push((r, c.word(kind)));
+                                        words.push((r, word_color));
                                     }
                                 }
                             }
@@ -2767,7 +2827,7 @@ impl CodeCanvas {
                         }
                     }
                     if first.hunk.is_some_and(|h| Some(h as usize) == self.focused_hunk) {
-                        words.push((Rect::new(band.x, r.y, 2.5, r.h), if added { c.added_mark } else { c.removed_mark }));
+                        focus_bars.push(Rect::new(band.x, r.y, 3.0, r.h));
                     }
                     if let Some(hunk) = first.hunk.and_then(|h| doc.hunks().get(h as usize)) {
                         for (i, item) in data.iter().enumerate().take(next).skip(row) {
@@ -2843,17 +2903,15 @@ impl CodeCanvas {
         }
 
         // Focus bars over the gutter edge.
-        for (r, color) in words.iter().filter(|(r, _)| r.w == 2.5 && r.h >= lh - 0.5 && (r.x == band.x || r.x == band.right() - 2.5)) {
-            ui.fill(*r, *color);
+        for r in focus_bars {
+            ui.fill(r, c.accent);
         }
         ui.pop_clip();
 
         // The text area: word highlights, search hits, the selection, the glyphs, the caret.
         ui.push_clip(text);
-        for (r, color) in &words {
-            if !(r.w == 2.5 && (r.x == band.x || r.x == band.right() - 2.5)) {
-                ui.round(*r, 2.5, *color);
-            }
+        for (r, color) in words {
+            ui.round(r, 2.5, color);
         }
         if !self.matches_by_line[0].is_empty() || !self.matches_by_line[1].is_empty() {
             let active = self.current_match.and_then(|i| self.matches.get(i));
@@ -3195,7 +3253,7 @@ impl CodeCanvas {
                     edges.cubic_to(p(bend, l0), p(x1 - bend, r0), p(x1, r0));
                     edges.move_to(e.x, e.y);
                     edges.cubic_to(p(x1 - bend, r1), p(bend, l1), p(0.0, l1));
-                    outline = Some((edges, c.mark(hunk.kind())));
+                    outline = Some((edges, c.accent));
                 }
             }
             index += 1;
@@ -3204,7 +3262,8 @@ impl CodeCanvas {
         ui.push_clip(Rect::new(x0, y0, CONNECTOR, h));
         for (k, path) in fills.iter().enumerate() {
             if !path.cmds.is_empty() {
-                ui.painter.fill_path(path, at, c.line(kinds[k]));
+                let color = if kinds[k] == HunkKind::Deleted { c.removed_line } else { c.line(kinds[k]) };
+                ui.painter.fill_path(path, at, color);
             }
         }
         if let Some((edges, color)) = outline {
@@ -3242,15 +3301,21 @@ impl CodeCanvas {
 
     fn draw_ruler_marks(&self, ui: &mut Ui, x: f32, y0: f32, scale: f32, c: &CanvasColors) {
         let Some(doc) = &self.doc else { return };
-        let unified = self.mode() == Mode::Unified;
-        let wrap = self.wrapping();
-        for (index, hunk) in doc.hunks().iter().enumerate() {
-            let Some(&row) = self.hunk_rows.get(index) else { break };
-            let (start, span) = match wrap {
-                Some(w) => w.hunk_units(doc, index, row),
-                None => (row, if unified { hunk.left_count + hunk.right_count } else { hunk.left_count.max(hunk.right_count) }),
-            };
-            ui.fill(Rect::new(x + 3.0, y0 + start as f32 * scale, RULER - 6.0, (span as f32 * scale).max(2.0)), c.mark(hunk.kind()));
+        for (index, hunk) in doc.hunks().iter().take(self.hunk_rows.len()).enumerate() {
+            let mark = self.ruler_mark(doc, index, scale);
+            let rect = Rect::new(x + 2.0, y0 + mark.start, RULER - 4.0, mark.end - mark.start);
+            match hunk.kind() {
+                HunkKind::Added => ui.fill(rect, c.added_mark),
+                HunkKind::Deleted => ui.fill(rect, c.removed_mark),
+                HunkKind::Modified => {
+                    let (left, right) = rect.split_left(rect.w / 2.0);
+                    ui.fill(left, c.removed_mark);
+                    ui.fill(right, c.added_mark);
+                }
+            }
+            if self.focused_hunk == Some(index) {
+                ui.fill(Rect::new(x, rect.y, 2.0, rect.h), c.accent);
+            }
         }
     }
 
@@ -3597,6 +3662,37 @@ mod tests {
         canvas
     }
 
+    #[test]
+    fn ruler_hits_follow_the_visible_change_rows() {
+        let mut canvas = side_by_side();
+        for (mode, span) in [(Mode::SideBySide, 2.0), (Mode::Unified, 3.0)] {
+            canvas.set_mode(mode);
+            let scale = canvas.ruler_scale();
+            assert_eq!(canvas.ruler_hit(4.0 * scale - 0.5), None);
+            assert_eq!(canvas.ruler_hit(4.0 * scale), Some(0));
+            assert_eq!(canvas.ruler_hit((4.0 + span) * scale - 0.5), Some(0));
+            assert_eq!(canvas.ruler_hit((4.0 + span) * scale + 0.5), None);
+        }
+        canvas.set_mode(Mode::Single);
+        assert_eq!(canvas.ruler_hit(4.0 * canvas.ruler_scale()), None);
+    }
+
+    #[test]
+    fn ruler_keeps_tiny_marks_clickable_and_picks_the_topmost_overlap() {
+        let lines = || TextBuffer::new((0..1000).map(|i| i.to_string()).collect());
+        let hunks = vec![Hunk::lines(2, 1, 2, 1), Hunk::lines(4, 1, 4, 1), Hunk::lines(900, 1, 900, 1)];
+        let doc = DiffDocument::new(lines(), lines(), hunks, crate::core::syntax::detect("a.txt"));
+        let mut canvas = CodeCanvas::new();
+        canvas.set_document(Some(doc), Mode::SideBySide, false);
+        canvas.bounds = Rect::new(0.0, 0.0, 960.0, 400.0);
+        let scale = canvas.ruler_scale();
+        assert_eq!(canvas.ruler_hit(2.5 * scale), Some(0));
+        assert_eq!(canvas.ruler_hit(4.5 * scale), Some(1));
+        assert_eq!(canvas.ruler_hit(800.0 * scale), None);
+        assert_eq!(canvas.ruler_hit(900.0 * scale + 2.5), Some(2));
+        assert_eq!(canvas.ruler_hit(900.0 * scale + 3.5), None);
+    }
+
     /// The line between the sides of the side-by-side view (#31) sits where the share asks, each side keeping room
     /// for its numbers and a few characters; only side by side is there one.
     #[test]
@@ -3670,6 +3766,7 @@ mod tests {
         canvas.lay_out_rows();
         assert_eq!(canvas.folds(), vec![0..37, 45..101]);
         assert_eq!(canvas.scroll_units(), 10);
+        assert_eq!(canvas.ruler_hit(4.5 * canvas.ruler_scale()), Some(0));
         assert!(full > 100);
         // Up and down pass over a fold, and stop short of one that runs to the end of the file.
         assert_eq!(canvas.line_stepping(37, -1), 37);
