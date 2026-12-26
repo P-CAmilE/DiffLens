@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use diffcode_core::text_editing::{character_boundary, word_boundary};
+use difflens_core::text_editing::{character_boundary, word_boundary};
 
 use crate::geom::{Point, Rect};
 use crate::input::{EditCommand, Event, Key};
@@ -54,6 +54,8 @@ pub struct TextField {
     pub masked: bool,
     scroll_x: f32,
     scroll_y: f32,
+    /// A wheel scroll holds the viewport in place until the next edit or caret movement.
+    manual_scroll: bool,
     preedit: Option<(String, Option<usize>)>,
     undo: Vec<(String, usize)>,
     redo: Vec<(String, usize)>,
@@ -93,6 +95,7 @@ impl TextField {
     /// Replaces the text, the caret at its end, everything selected when `select` is set.
     pub fn set_text(&mut self, text: &str) {
         self.text = text.to_string();
+        self.manual_scroll = false;
         self.caret = self.text.len();
         self.anchor = self.caret;
         self.preedit = None;
@@ -101,6 +104,7 @@ impl TextField {
     }
 
     pub fn select_all(&mut self) {
+        self.manual_scroll = false;
         self.anchor = 0;
         self.caret = self.text.len();
     }
@@ -132,6 +136,7 @@ impl TextField {
     }
 
     fn touch(&mut self) {
+        self.manual_scroll = false;
         self.blink_from = Some(Instant::now());
     }
 
@@ -443,16 +448,20 @@ impl TextField {
         // Keep the caret in view.
         if self.multiline {
             let view = inner.h;
-            if caret.top < self.scroll_y {
-                self.scroll_y = caret.top;
-            } else if caret.top + caret.height > self.scroll_y + view {
-                self.scroll_y = caret.top + caret.height - view;
+            if !self.manual_scroll {
+                if caret.top < self.scroll_y {
+                    self.scroll_y = caret.top;
+                } else if caret.top + caret.height > self.scroll_y + view {
+                    self.scroll_y = caret.top + caret.height - view;
+                }
             }
             self.scroll_y = self.scroll_y.clamp(0.0, (size.h - view).max(0.0));
             // A full-height, selectable commit message scrolls with its parent pane.
             if size.h > view + 0.5 {
                 if let Some(d) = ui.scroll_target(id.with("scroll"), inner) {
-                    self.scroll_y = (self.scroll_y + d.y).clamp(0.0, size.h - view);
+                    let next = (self.scroll_y + d.y).clamp(0.0, size.h - view);
+                    self.manual_scroll |= next != self.scroll_y;
+                    self.scroll_y = next;
                 }
             }
         } else {

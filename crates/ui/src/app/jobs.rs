@@ -76,7 +76,7 @@ impl<A: 'static> Jobs<A> {
         let tx = self.tx.clone();
         let waker = self.waker.clone();
         std::thread::Builder::new()
-            .name("diffcode-job".into())
+            .name("difflens-job".into())
             .spawn(move || {
                 let result = work();
                 let _ = tx.send((id, Box::new(result)));

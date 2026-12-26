@@ -396,10 +396,6 @@ pub struct Settings {
     /// The user's own shortcuts (#74): a command and its keys ("Ctrl+Shift+K"), empty for none. Those not here are the
     /// defaults.
     pub shortcuts: Vec<(String, String)>,
-    /// Look for a newer release at launch and daily (Windows).
-    pub check_updates: bool,
-    /// A release the user chose to skip: not offered again until a newer one.
-    pub skipped_update: Option<String>,
     /// The editor F4 opens files in; None until the user picks one.
     pub editor: Option<ExternalEditor>,
     /// The AI tool that writes commit messages and reviews commits (#35), a command line such as `claude -p`; None
@@ -573,8 +569,6 @@ impl Default for Settings {
             window: None,
             recent_actions: Vec::new(),
             shortcuts: Vec::new(),
-            check_updates: true,
-            skipped_update: None,
             editor: None,
             ai_command: None,
             ai_api: None,
@@ -754,8 +748,6 @@ impl Settings {
         s.inactive_folded = b("inactiveFolded").unwrap_or(false);
         s.project_tabs = b("projectTabs").unwrap_or(false);
         s.author_avatars = map.get("authorAvatars").and_then(|v| AuthorAvatars::from_key(v)).unwrap_or(AuthorAvatars::GitHub);
-        s.check_updates = b("checkUpdates").unwrap_or(true);
-        s.skipped_update = map.get("skippedUpdate").filter(|v| !v.is_empty()).map(|v| v.to_string());
         if let Some(command) = name("editorCommand") {
             let name = name("editorName").unwrap_or_else(|| external_editor::name_of(&command));
             s.editor = Some(ExternalEditor { name, command });
@@ -918,10 +910,6 @@ impl Settings {
             for tab in tabs {
                 put("terminalTab", tab.line());
             }
-        }
-        put("checkUpdates", self.check_updates.to_string());
-        if let Some(v) = &self.skipped_update {
-            put("skippedUpdate", v.clone());
         }
         if let Some(e) = &self.editor {
             put("editorName", e.name.clone());
@@ -1109,7 +1097,6 @@ mod tests {
         s.projects = vec![PathBuf::from("C:\\work\\a"), PathBuf::from("D:\\b c")];
         s.selected_project = Some(PathBuf::from("D:\\b c"));
         s.window = Some(WindowPlace { x: 10, y: 20, width: 1200, height: 800, maximized: true, dpi: 144 });
-        s.check_updates = false;
         s.log_details_height = Some(480.0);
         s.log_message_height = Some(96.0);
         assert_eq!(s.log_details, LogDetails::All);
@@ -1120,7 +1107,6 @@ mod tests {
         s.git_graph_details_width = Some(280.0);
         s.diff_split = Some(0.375);
         s.groups = vec![PathBuf::from("C:\\work"), PathBuf::from("D:\\x y")];
-        s.skipped_update = Some("0.3.1".into());
         s.code_font = Some("JetBrainsMono Nerd Font Mono".into());
         s.terminal_font = Some("Cascadia Mono NF".into());
         assert_eq!(s.terminal_cursor, TerminalCursor::Block);

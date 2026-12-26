@@ -357,7 +357,7 @@ mod tests {
         assert!(is_remote("https://example.com/a.png") && is_remote("//example.com/a.png") && is_remote("data:image/png;base64,AAAA"));
         assert!(!is_remote("docs/a.png"));
 
-        let folder = std::env::temp_dir().join(format!("diffcode-md-pictures-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("difflens-md-pictures-{}", std::process::id()));
         let docs = folder.join("docs");
         std::fs::create_dir_all(&docs).unwrap();
         std::fs::write(folder.join("logo one.png"), b"x").unwrap();
@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn a_commits_version_reads_the_commits_pictures() {
-        let folder = std::env::temp_dir().join(format!("diffcode-md-commit-pictures-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("difflens-md-commit-pictures-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("docs/img")).unwrap();
         let git = |args: &[&str]| {

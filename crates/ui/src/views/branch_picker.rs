@@ -249,7 +249,8 @@ fn panel(p: &mut Picker, ui: &mut Ui, platform: &mut dyn Platform) -> Option<Act
     let row_h = t.s(26.0);
     let header = t.s(42.0);
     let footer = t.s(36.0);
-    let height = (p.rows.len().max(1) as f32 * row_h + header + footer)
+    let gap = t.s(6.0);
+    let height = (p.rows.len().max(1) as f32 * row_h + header + footer + gap)
         .min(t.s(420.0))
         .min(bounds.bottom() - top);
     let mut area = Rect::new(p.anchor.x, top, t.s(306.0), height)
@@ -259,6 +260,7 @@ fn panel(p: &mut Picker, ui: &mut Ui, platform: &mut dyn Platform) -> Option<Act
     ui.block(Id::new("branch-picker-panel"), area);
     let search = area.take_top(header).inset(t.s(8.0));
     let new = area.take_bottom(footer);
+    area.take_bottom(gap);
     let down = ui.take_key(Key::Down, Modifiers::NONE);
     let up = ui.take_key(Key::Up, Modifiers::NONE);
     let response = components::filter_field_with(
@@ -300,6 +302,7 @@ fn panel(p: &mut Picker, ui: &mut Ui, platform: &mut dyn Platform) -> Option<Act
     let folds = *p.folds();
     let content = p.rows.len() as f32 * row_h;
     scroll_area(ui, Id::new("branch-picker-scroll"), area, content, &mut p.scroll);
+    let rows = area.inset_by(gap, 0.0, gap + crate::widgets::scrollbar_gutter(ui, area, content), 0.0);
     ui.clipped(area, |ui| {
         if p.rows.is_empty() {
             let text = if p.root.is_some() {
@@ -317,7 +320,7 @@ fn panel(p: &mut Picker, ui: &mut Ui, platform: &mut dyn Platform) -> Option<Act
             if y >= area.bottom() {
                 break;
             }
-            let r = Rect::new(area.x + t.s(6.0), y, area.w - t.s(14.0), row_h);
+            let r = Rect::new(rows.x, y, rows.w, row_h);
             let icon = Rect::new(r.x + t.s(6.0), r.center().y - t.s(7.0), t.s(14.0), t.s(14.0));
             let text = r.inset_by(t.s(26.0), 0.0, t.s(6.0), 0.0);
             match *row {

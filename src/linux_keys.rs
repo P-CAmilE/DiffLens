@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use crate::unix_ai::private_file;
-use diffcode_ui::ai_api::{ApiKey, KeyPlace, KeyStore};
+use difflens_ui::ai_api::{ApiKey, KeyPlace, KeyStore};
 
-use diffcode_ui::core::lang::l;
+use difflens_ui::core::lang::l;
 
 // MARK: - The key
 

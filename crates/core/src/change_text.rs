@@ -293,7 +293,7 @@ mod tests {
     /// Every change of every file, staged, committed and in the working tree, copied as git writes it.
     #[test]
     fn every_change_is_copied_as_git_diff_u0_writes_it() {
-        let root = std::env::temp_dir().join(format!("diffcode-changetext-{}", crate::diff::unique_name()));
+        let root = std::env::temp_dir().join(format!("difflens-changetext-{}", crate::diff::unique_name()));
         std::fs::create_dir_all(&root).unwrap();
         for args in [
             &["init", "-q", "-b", "main"][..],

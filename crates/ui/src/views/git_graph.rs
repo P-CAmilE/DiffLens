@@ -1019,21 +1019,12 @@ pub(super) fn status(app: &mut App, ui: &mut Ui, mut rect: Rect) {
     let available = app.current_project().is_some() && !app.needs_missing_git();
     let graph = available && app.settings.graph_visible;
     let terminal = app.terminals.visible;
-    let maximized = app.tools_maximized || app.terminals.maximized;
     let compact = rect.w < t.s(850.0);
     rect.take_right(t.s(6.0));
     let mut next = || {
         let slot = rect.take_right(t.s(30.0));
         Rect::new(slot.x + t.s(2.0), cy - t.s(12.0), t.s(26.0), t.s(24.0))
     };
-    let (icon, tip) = if maximized {
-        (Icon::ArrowMinimize, l("Restore panels", "还原布局"))
-    } else {
-        (Icon::ArrowMaximize, l("Maximize bottom panel", "最大化下方面板"))
-    };
-    if available && icon_button(ui, Id::new("bottom-maximize"), next(), icon, &app.tip(tip, "view.toolsMaximize"), graph || terminal, maximized).clicked {
-        app.toggle_tools_maximized();
-    }
     if available && app.has_terminal() {
         let split = !app.tabbed_dock;
         let mode = icon_button(ui, Id::new("dock-mode"), next(), Icon::SplitVertical,
@@ -1074,10 +1065,9 @@ pub(super) fn status(app: &mut App, ui: &mut Ui, mut rect: Rect) {
             if shell && !on && app.selected.is_some_and(|id| app.terminals.needs_attention(id)) {
                 super::layout_switches::attention_dot(ui, tab);
             }
-            ui.tooltip(&hit, &app.tip(name, key));
-            if hit.clicked {
-                if shell { app.toggle_terminal(); } else { app.toggle_graph_panel(); }
-            }
+            ui.tooltip(&hit, &super::workspace::panel_tip(&name, &app.shortcut_label(key)));
+            let region = if shell { crate::layout::Region::Terminal } else { crate::layout::Region::Graph };
+            app.panel_button(ui, &hit, region, if shell { App::toggle_terminal } else { App::toggle_graph_panel });
         }
         rect.take_right(t.s(6.0));
         ui.vline(rect.right(), cy - t.s(7.0), t.s(14.0), t.border);
@@ -1101,11 +1091,10 @@ pub(super) fn status(app: &mut App, ui: &mut Ui, mut rect: Rect) {
             let label = if n == 1 { l("1 change", "1 项变更") } else { lf!("{n} changes", "{n} 项变更") };
             ui.label(rect.take_left(t.s(95.0)), &label, t.font(11.5), t.text2);
         }
-        if rect.w >= t.s(270.0) && app.viewer_visible && !maximized {
+        if rect.w >= t.s(270.0) && app.panel_active(crate::layout::Region::Viewer) && !app.terminals.maximized {
             file_status(app, ui, rect.take_right(t.s(230.0)));
         }
     }
-    super::sidebar::update_status(app, ui, rect);
 }
 
 fn file_status(app: &App, ui: &mut Ui, area: Rect) {

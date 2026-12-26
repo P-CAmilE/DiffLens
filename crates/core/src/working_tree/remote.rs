@@ -3,8 +3,8 @@
 //! links stay what they were.
 //!
 //! The copies an operation keeps for undoing it live on that computer, in a folder beside the repository's own files
-//! (`.git/diffcode-undo`), on the same disk, so that moving a file there and back is a rename. Leftovers of an
-//! earlier run of DiffCode are cleared after a week.
+//! (`.git/difflens-undo`), on the same disk, so that moving a file there and back is a rename. Leftovers of an
+//! earlier run of DiffLens are cleared after a week.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -41,7 +41,7 @@ fn stamp_text(stamp: &Option<Stamp>) -> String {
     }
 }
 
-/// The path on that computer of a path of DiffCode's.
+/// The path on that computer of a path of DiffLens's.
 fn there(path: &Path) -> String {
     ssh::location(path).map(|at| at.path).unwrap_or_default()
 }
@@ -77,14 +77,14 @@ pub(super) fn make_backup_directory(root: &Path) -> Result<PathBuf> {
     let at = ssh::location(root).ok_or_else(|| Failure::new("Not on another computer."))?;
     let output = run_there(
         root,
-        "h=$(git rev-parse --git-path diffcode-undo) || exit 4\n\
+        "h=$(git rev-parse --git-path difflens-undo) || exit 4\n\
          case $h in /*) ;; *) h=$PWD/$h;; esac\n\
          mkdir -p -- \"$h\" || exit 4\n\
          find \"$h\" ! -path \"$h\" -prune -mtime +7 -exec rm -rf -- {} + 2>/dev/null\n\
          mktemp -d \"$h/XXXXXXXX\"",
     )?;
     let path = output.trim();
-    if !path.starts_with('/') || !path.contains("/diffcode-undo/") {
+    if !path.starts_with('/') || !path.contains("/difflens-undo/") {
         let label = at.target.label();
         return Err(Failure::new(lf!("No folder for the copies could be made on {label}.", "无法在 {label} 上创建存放副本的文件夹。")));
     }
@@ -237,7 +237,7 @@ pub(super) fn discard(directories: Vec<PathBuf>) {
         .iter()
         .filter_map(|d| ssh::location(d))
         // Only ever a folder `make_backup_directory` made.
-        .filter(|at| at.path.contains("/diffcode-undo/"))
+        .filter(|at| at.path.contains("/difflens-undo/"))
         .map(|at| (at.target, at.path))
         .collect();
     if folders.is_empty() {
@@ -310,7 +310,7 @@ mod tests {
             let copies = record.directory.clone().unwrap();
             assert!(ssh::is_remote(&copies));
             let copies_here = PathBuf::from(ssh::location(&copies).unwrap().path);
-            assert!(copies_here.starts_with(root.join(".git/diffcode-undo")), "{copies_here:?}");
+            assert!(copies_here.starts_with(root.join(".git/difflens-undo")), "{copies_here:?}");
             let (_, skipped) = undo(&record);
             assert_eq!(skipped, 0);
             assert_eq!(read(&root, "a.txt").as_deref(), Some("two\n"));

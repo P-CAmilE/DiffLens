@@ -41,7 +41,6 @@ pub mod staging_actions;
 pub mod worktrees;
 pub mod terminal;
 pub mod themes;
-pub mod update;
 pub mod viewer;
 pub mod viewer_tabs;
 
@@ -318,8 +317,8 @@ pub struct App {
     changes_present: Option<bool>,
     /// Whether a viewer is available in this window.
     pub viewer_visible: bool,
-    /// Expand the active bottom tools without changing the upper layout.
-    pub tools_maximized: bool,
+    panel_zoom: Option<layout_actions::PanelZoom>,
+    pending_panel: Option<layout_actions::PanelPress>,
     pub toast: Option<Toast>,
     pub dialog: Option<DialogRequest>,
     pub dialog_focus: bool,
@@ -391,8 +390,6 @@ pub struct App {
     pub views: crate::views::ViewState,
     /// A folder is being dragged over the window.
     pub drop_targeted: bool,
-    /// Newer releases (Windows only).
-    pub update: update::Updates,
     /// The default monospace face and the installed ones, for the font settings; read when the Fonts section opens.
     pub font_choices: Option<(String, Vec<String>)>,
     /// The group of Settings looked at last, shown again the next time it opens.
@@ -467,7 +464,8 @@ impl App {
             cloning: false,
             changes_present: None,
             viewer_visible,
-            tools_maximized: false,
+            panel_zoom: None,
+            pending_panel: None,
             toast: None,
             dialog: None,
             dialog_focus: false,
@@ -512,7 +510,6 @@ impl App {
             wsl_distros: None,
             views: Default::default(),
             drop_targeted: false,
-            update: Default::default(),
             font_choices: None,
             settings_section: settings::SettingsSection::General,
             app_icon: None,
@@ -629,10 +626,6 @@ impl App {
                 }
                 None => {}
             }
-        }
-        // The main window looks for updates; one per folder would ask as often as there are windows.
-        if self.single.is_none() {
-            self.start_updates(platform.http_get(), platform.http_download(), platform.update_installer());
         }
         // The repositories inside a window's own: looking for them takes git a while, so they come a moment later.
         if self.single.is_some() {
@@ -760,7 +753,6 @@ impl App {
     /// Runs what finished in the background and what models asked for. Returns when something next wants to run.
     fn tick(&mut self) -> Option<Instant> {
         Jobs::run(self, |a| &mut a.jobs);
-        self.tick_updates();
         let mut next = self.viewer.tick();
         let visible = self.window_visible;
         let selected = self.selected;
@@ -1658,8 +1650,12 @@ impl App {
     pub fn end_project_search(&mut self) {
         self.project_search = None;
         self.reveal_selected_project = true;
-        if self.focus == Some(ids::project_search()) && self.list_visible {
-            self.focus_request = Some(ids::list());
+        if self.focus == Some(ids::project_search()) && self.focus_request.is_none() {
+            if let Some(region) = self.maximized_panel() {
+                self.request_panel_focus(region);
+            } else if self.list_visible {
+                self.focus_request = Some(ids::list());
+            }
         }
     }
 
@@ -2468,7 +2464,8 @@ impl App {
 
     pub fn toggle_tab(&mut self, tab: ProjectTab) {
         if self.current_project().is_none() { return; }
-        let covered = self.tools_maximized || self.terminals.maximized;
+        if self.toggle_resolved_by_restore(crate::layout::Region::List) { return; }
+        let covered = self.terminals.maximized;
         self.restore_upper_panels();
         if self.combined_sidebar && !covered && !self.navigation_collapsed && self.list_visible && !self.files_tab && self.viewer_visible {
             self.toggle_navigation();
@@ -2481,7 +2478,8 @@ impl App {
     }
 
     pub fn toggle_file_tree(&mut self) {
-        let covered = self.tools_maximized || self.terminals.maximized;
+        if self.toggle_resolved_by_restore(crate::layout::Region::Sidebar) { return; }
+        let covered = self.terminals.maximized;
         self.restore_upper_panels();
         if self.combined_sidebar {
             if !covered && !self.navigation_collapsed && (self.files_tab || !self.list_visible) && self.viewer_visible {
@@ -2516,17 +2514,13 @@ impl App {
         self.files_tab = true;
         self.restore_upper_panels();
         self.sidebar_visible = true;
-        if let Some(p) = self.current_project_mut() {
-            p.load_tree();
-            p.tree_reveal = true;
-        }
-        self.focus_request = Some(ids::tree());
+        self.request_panel_focus(crate::layout::Region::Sidebar);
     }
 
     pub fn focus_list(&mut self) {
+        self.restore_panel_zoom();
         self.navigation_collapsed = false;
         self.files_tab = false;
-        self.tools_maximized = false;
         self.list_visible = true;
         self.focus_request = Some(ids::list());
     }
@@ -3203,8 +3197,9 @@ impl Program for App {
             }
         }
         // Remembered, so the terminals come back when DiffLens starts again (#40), and the main window's tabs (#88).
-        if !self.closing && self.terminals.visible != self.settings.terminal_visible {
-            self.settings.terminal_visible = self.terminals.visible;
+        let visible = self.saved_terminal_visibility();
+        if !self.closing && visible != self.settings.terminal_visible {
+            self.settings.terminal_visible = visible;
             self.settings.save();
         }
         // A divider between panes is saved where it is let go.
@@ -3262,12 +3257,6 @@ impl App {
 
     /// Starts DiffLens again (to show another language), once what is unsaved is saved.
     pub fn restart(&mut self) {
-        // Not to finish an update, unless that is what it is for (`restart_to_update`).
-        self.update.restart_into = None;
-        self.restart_now();
-    }
-
-    pub(crate) fn restart_now(&mut self) {
         self.restarting = true;
         if self.quit_requested() {
             self.quit_agreed();
@@ -3277,10 +3266,7 @@ impl App {
     /// The quit (or restart) was agreed to: close without asking twice, and open again for a restart.
     pub fn quit_agreed(&mut self) {
         if std::mem::take(&mut self.restarting) {
-            if let Some((program, arguments)) = self.update.restart_into.take() {
-                // The update's installer, once this copy has closed: it opens DiffLens again (#67).
-                update::run_once_closed(program, arguments);
-            } else if let Some(exe) = update::own_program() {
+            if let Some(exe) = launch::own_program() {
                 // Tells the new copy to wait for this one to close rather than hand over to it; a window of one
                 // folder comes back as one.
                 let mut command = launch::app_command(&exe);

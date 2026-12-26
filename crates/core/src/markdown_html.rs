@@ -2,7 +2,7 @@
 //! as the page shows, so what was seen is what is written: a single line break stays a line break, pictures go in
 //! with the page, headings take the anchors their links use.
 //!
-//! The Mac version is `Sources/Dif/Core/MarkdownHTML.swift`; both are checked against the same cases.
+//! The Mac version is `MarkdownHTML.swift`; both are checked against the same cases.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;

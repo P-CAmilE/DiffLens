@@ -1,5 +1,5 @@
 //! Export as HTML and as PDF (#42) on Windows and Linux. The HTML is `core::markdown_html`'s page with the pictures
-//! in it and the code coloured, as on the Mac. The PDF is the page DiffCode shows, in the light look, printed sheet
+//! in it and the code coloured, as on the Mac. The PDF is the page DiffLens shows, in the light look, printed sheet
 //! by sheet (the Mac prints the HTML with WebKit instead, which these systems do not have).
 
 use std::ops::Range;

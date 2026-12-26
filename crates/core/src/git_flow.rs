@@ -36,7 +36,7 @@ pub struct GitFlow {
     /// The branch work comes together on ("develop"), `gitflow.branch.develop`.
     pub development: String,
     pub feature_prefix: String,
-    /// Kept for the git-flow tool, which has bugfix and support branches; DiffCode offers neither.
+    /// Kept for the git-flow tool, which has bugfix and support branches; DiffLens offers neither.
     pub bugfix_prefix: String,
     pub release_prefix: String,
     pub hotfix_prefix: String,
@@ -143,7 +143,7 @@ pub fn tag_prefix_problem(prefix: &str) -> Option<String> {
     branch_name_problem(&format!("{trimmed}1"), &HashSet::new()).map(|_| l("Not a valid prefix", "不是有效的前缀"))
 }
 
-/// A finish that stopped at a conflict, kept in the repository's config (`diffcode.gitflow.*`) so that finishing
+/// A finish that stopped at a conflict, kept in the repository's config (`difflens.gitflow.*`) so that finishing
 /// again goes on from where it stopped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pending {
@@ -219,12 +219,12 @@ pub fn parse_config_z(data: &[u8]) -> HashMap<String, String> {
 
 /// The git-flow settings, and a finish that stopped half-way, read in one go.
 pub fn state(dir: &Path) -> State {
-    let data = git::cmd(dir, ["config", "-z", "--get-regexp", r"^(gitflow|diffcode\.gitflow)\."]).ok(&[0, 1]).run().unwrap_or_default();
+    let data = git::cmd(dir, ["config", "-z", "--get-regexp", r"^(gitflow|difflens\.gitflow)\."]).ok(&[0, 1]).run().unwrap_or_default();
     let entries = parse_config_z(&data);
-    let pending = entries.get("diffcode.gitflow.finishing").filter(|b| !b.is_empty()).map(|branch| Pending {
+    let pending = entries.get("difflens.gitflow.finishing").filter(|b| !b.is_empty()).map(|branch| Pending {
         branch: branch.clone(),
-        keep: entries.get("diffcode.gitflow.keep").is_some_and(|v| v == "true"),
-        tag_message: entries.get("diffcode.gitflow.tagmessage").cloned(),
+        keep: entries.get("difflens.gitflow.keep").is_some_and(|v| v == "true"),
+        tag_message: entries.get("difflens.gitflow.tagmessage").cloned(),
     });
     State {
         flow: GitFlow::from_entries(&entries),
@@ -334,16 +334,16 @@ fn check_out(dir: &Path, branch: &str) -> Result<(), FlowError> {
 }
 
 fn remember(dir: &Path, pending: &Pending) {
-    let _ = git::run(dir, ["config", "--local", "diffcode.gitflow.finishing", &pending.branch]);
-    let _ = git::run(dir, ["config", "--local", "diffcode.gitflow.keep", if pending.keep { "true" } else { "false" }]);
+    let _ = git::run(dir, ["config", "--local", "difflens.gitflow.finishing", &pending.branch]);
+    let _ = git::run(dir, ["config", "--local", "difflens.gitflow.keep", if pending.keep { "true" } else { "false" }]);
     if let Some(message) = &pending.tag_message {
-        let _ = git::run(dir, ["config", "--local", "diffcode.gitflow.tagmessage", message]);
+        let _ = git::run(dir, ["config", "--local", "difflens.gitflow.tagmessage", message]);
     }
 }
 
 /// Drops the note of a finish under way, and the note of where the branch started once it is gone.
 fn forget(dir: &Path, branch: &str, gone: bool) {
-    let _ = git::run(dir, ["config", "--local", "--remove-section", "diffcode.gitflow"]);
+    let _ = git::run(dir, ["config", "--local", "--remove-section", "difflens.gitflow"]);
     if gone {
         let _ = git::run(dir, ["config", "--local", "--remove-section", &format!("gitflow.branch.{branch}")]);
     }
@@ -657,9 +657,9 @@ mod tests {
 
     #[test]
     fn config_output_is_read_with_empty_values() {
-        let read = parse_config_z(b"gitflow.branch.master\nmain\0gitflow.prefix.versiontag\n\0diffcode.gitflow.keep\ntrue\0flag\0");
+        let read = parse_config_z(b"gitflow.branch.master\nmain\0gitflow.prefix.versiontag\n\0difflens.gitflow.keep\ntrue\0flag\0");
         let expected: HashMap<String, String> =
-            [("gitflow.branch.master", "main"), ("gitflow.prefix.versiontag", ""), ("diffcode.gitflow.keep", "true"), ("flag", "")]
+            [("gitflow.branch.master", "main"), ("gitflow.prefix.versiontag", ""), ("difflens.gitflow.keep", "true"), ("flag", "")]
                 .into_iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect();

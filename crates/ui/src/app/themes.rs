@@ -1,6 +1,6 @@
-//! The colour scheme in use (#26): one DiffCode comes with, or a theme file the user imported into the themes folder
+//! The colour scheme in use (#26): one DiffLens comes with, or a theme file the user imported into the themes folder
 //! (`themes` beside settings.ini). Customising one is exporting it, editing the file and importing it again; a file in
-//! use that is edited in place shows its new colours when DiffCode is next brought forward.
+//! use that is edited in place shows its new colours when DiffLens is next brought forward.
 
 use std::path::{Path, PathBuf};
 #[cfg(test)]
@@ -114,7 +114,7 @@ pub fn custom_themes(dir: &Path) -> Vec<CustomTheme> {
 }
 
 fn theme_kind() -> FileKind {
-    FileKind { name: l("DiffCode theme", "DiffCode 主题"), extension: "json".into() }
+    FileKind { name: l("DiffLens theme", "DiffLens 主题"), extension: "json".into() }
 }
 
 impl App {
@@ -289,7 +289,7 @@ mod tests {
         app.import_theme(&source);
         assert_eq!(app.settings.light_scheme, "default");
         let dialog = app.dialog.as_ref().expect("the failure is reported");
-        assert!(dialog.message.contains("DiffCode"), "{}", dialog.message);
+        assert!(dialog.message.contains("DiffLens"), "{}", dialog.message);
         assert!(!dir.path().join("themes/vscode.json").exists());
     }
 
@@ -397,7 +397,7 @@ mod tests {
     }
 
     /// A theme file copied into the folder is listed the next time the folder is read (Settings opening, the Themes
-    /// page, DiffCode coming back to the front), without being picked.
+    /// page, DiffLens coming back to the front), without being picked.
     #[test]
     fn a_theme_file_copied_in_is_listed_when_read_again() {
         let dir = tempfile::tempdir().unwrap();

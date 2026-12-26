@@ -576,7 +576,7 @@ pub const MAX_SESSIONS: usize = 3;
 /// manager such as nvm adds itself to, and `--noprofile` would skip `~/.profile` too.
 pub const PRELUDE: &str = r#"unset CDPATH
 export LC_ALL=C GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GIT_PAGER=cat
-__dc_d=$(mktemp -d "${TMPDIR:-/tmp}/diffcode.XXXXXX" 2>/dev/null || mktemp -d) || exit 97
+__dc_d=$(mktemp -d "${TMPDIR:-/tmp}/difflens.XXXXXX" 2>/dev/null || mktemp -d) || exit 97
 trap 'rm -rf "$__dc_d"' EXIT
 trap 'exit 1' HUP INT TERM PIPE
 case ${OSTYPE-} in
@@ -1520,7 +1520,7 @@ pub(crate) mod tests {
         use crate::git::ChangeKind;
         let Ok(host) = std::env::var("DIF_SSH_TEST_HOST") else { return };
         let target = Target::parse(&host).unwrap();
-        let make = "d=$(mktemp -d \"${TMPDIR:-/tmp}/diffcode-test.XXXXXX\") && cd \"$d\" && git init -q -b main \
+        let make = "d=$(mktemp -d \"${TMPDIR:-/tmp}/difflens-test.XXXXXX\") && cd \"$d\" && git init -q -b main \
                     && git config user.email test@example.com && git config user.name 'Test Author' \
                     && git config commit.gpgsign false && git config core.autocrlf false && printf 'one\\n' >a.txt && pwd -P";
         let made = run(&target, make, None).unwrap();
@@ -1561,7 +1561,7 @@ pub(crate) mod tests {
         let (record, failure) = crate::working_tree::rollback(&changes, &root).unwrap();
         assert!(failure.is_none(), "{failure:?}");
         let copies = location(record.directory.as_ref().unwrap()).unwrap().path;
-        assert!(copies.contains("/.git/diffcode-undo/"), "{copies}");
+        assert!(copies.contains("/.git/difflens-undo/"), "{copies}");
         assert_eq!(there("cat a.txt"), "one\n");
         assert_eq!(crate::working_tree::undo(&record).1, 0);
         assert_eq!(there("cat a.txt"), "one\nTWO\n");

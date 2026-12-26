@@ -1,7 +1,7 @@
 //! Every user-invocable action in one table, which feeds the keyboard, Find Action and the keymap reference, so a
 //! shortcut can never be documented one way and bound another. The primary modifier is Command on macOS and Ctrl on Windows.
 
-use crate::layout::Preset;
+use crate::layout::{Preset, Region};
 use std::time::{Duration, Instant};
 
 use super::git_flow::{finish_title, start_title};
@@ -82,7 +82,7 @@ impl Shortcut {
     /// The shortcut a label names, as `label` writes it: "Ctrl+Shift+K", "F4", "Alt+←", "Ctrl++" (#74).
     pub fn parse(text: &str) -> Option<Shortcut> {
         let text = text.trim();
-        // Swift DiffCode exports shortcut symbols, while the Rust edition uses Ctrl+Alt+…
+        // Swift DiffLens exports shortcut symbols, while the Rust edition uses Ctrl+Alt+…
         if text.starts_with(['⌘', '⌥', '⇧', '⌃']) {
             let key = text.trim_start_matches(['⌘', '⌥', '⇧', '⌃']);
             let prefix = &text[..text.len()-key.len()];
@@ -312,7 +312,6 @@ pub fn default_commands(app: &App) -> Vec<Command> {
         Command::new("view.viewer", l("File Preview", "文件预览"), Icon::Document, View, |a| a.toggle_viewer()).key(Char('3'), CTRL),
         Command::new("view.log", l("Commit Graph", "提交树"), Icon::BranchFork, View, |a| a.toggle_graph_panel()).key(Char('4'), CTRL),
         Command::new("view.terminal", l("Terminal", "终端"), Icon::WindowConsole, View, |a| a.toggle_terminal()).key(Char('5'), CTRL),
-        Command::new("view.toolsMaximize", l("Maximize or Restore Bottom Panels", "放大或还原下方工具栏"), Icon::ArrowMaximize, View, |a| a.toggle_tools_maximized()).key(Char('0'), CTRL),
         Command::new("view.projects", l("Focus Project Files", "聚焦项目文件"), Icon::PanelLeft, View, |a| a.focus_tree()).key(Char('b'), CTRL).sep(),
         Command::new("view.history", l("Commit History", "提交历史"), Icon::History, View, |a| a.show_full_history()).key(Char('h'), CTRL_SHIFT),
         Command::new("view.maximize", l("Expand or Restore Preview", "展开或还原预览"), Icon::ArrowMaximize, View, |a| a.toggle_maximize_viewer())
@@ -425,7 +424,6 @@ pub fn default_commands(app: &App) -> Vec<Command> {
         Command::new("help.keymap", l("Keymap…", "快捷键…"), Icon::Keyboard, Navigate, |a| a.present(Popup::Keymap))
             .key(Char('/'), CTRL)
             .sep(),
-        Command::new("help.updates", l("Check for Updates…", "检查更新…"), Icon::ArrowDownload, Navigate, |a| a.check_for_updates(true)),
         // Git. DiffLens reads the repository and otherwise leaves it alone; these are the exceptions.
         Command::new("git.commit", l("Commit…", "提交…"), Icon::CheckmarkCircle, Git, |a| a.commit_shortcut()).key(Char('k'), CTRL),
         Command::new("git.commitPush", l("Commit and Push…", "提交并推送…"), Icon::ArrowUpload, Git, |a| a.commit_current(true))
@@ -603,7 +601,7 @@ fn terminal_keeps(key: Key, mods: Modifiers) -> bool {
         return !mods.ctrl && !mods.mac_control && !matches!(key, Key::F(_));
     }
     match (mods.ctrl, mods.alt, mods.shift) {
-        (true, false, false) if matches!(key, Key::Char('0'..='5')) => false,
+        (true, false, false) if matches!(key, Key::Char('1'..='5')) => false,
         (true, false, true) => matches!(key, Key::Char('c') | Key::Char('v')),
         (true, true, _) => false,
         (false, true, _) => !matches!(key, Key::Char('0'..='9') | Key::Left | Key::Right | Key::F(_)),
@@ -615,7 +613,6 @@ fn terminal_keeps(key: Key, mods: Modifiers) -> bool {
 pub fn ready(app: &App, id: &str) -> bool {
     match id {
         "view.changes" | "view.log" | "view.terminal" | "term.new" | "term.newHome" | "term.focus" | "term.maximize" => app.current_project().is_some() && !app.needs_missing_git(),
-        "view.toolsMaximize" => app.current_project().is_some() && (app.settings.graph_visible || app.terminals.visible),
         "nav.nextTab" | "nav.prevTab" => app.uses_tabs(),
         "nav.nextFileTab" | "nav.prevFileTab" => app.can_step_viewer_tabs(),
         "view.closeFile" | "file.copyPath" | "file.copyReference" => app.viewer.request.is_some(),
@@ -665,6 +662,7 @@ fn double_shift(last_shift: &mut Option<Instant>, event: &Event, now: Instant, a
 
 /// Runs the command bound to this frame's key press, before any view sees it.
 pub fn handle_shortcuts(app: &mut App, ui: &mut Ui) {
+    if app.panel_repeat(ui) { return; }
     let Some(event) = ui.event.clone() else { return };
     // A new shortcut being pressed in the keymap (#74) is the keymap's.
     if app.keymap_recording.is_some() && app.popup == Some(Popup::Keymap) {
@@ -675,15 +673,20 @@ pub fn handle_shortcuts(app: &mut App, ui: &mut Ui) {
         ui.consume();
         return;
     }
-    let Event::Key { key, mods, .. } = event else { return };
+    let Event::Key { key, mods, repeat } = event else { return };
     if key == Key::Shift {
         return;
     }
-    // A question waits for its answer; an open menu takes the keys it knows.
-    if app.popup == Some(Popup::Dialog) || app.menu.is_some() {
+    if app.popup == Some(Popup::Dialog) || ui.is_consumed() {
         return;
     }
-    if ui.is_consumed() {
+    // Settings can replace a context menu, just as it can from the application menu.
+    if app.menu.is_some() {
+        if commands(app).iter().any(|c| c.id == "app.settings" && c.matches(key, mods)) {
+            ui.consume();
+            app.note_action("app.settings");
+            app.present(Popup::Settings);
+        }
         return;
     }
     let in_text = ui.focus_is_text();
@@ -760,6 +763,26 @@ pub fn handle_shortcuts(app: &mut App, ui: &mut Ui) {
     }
     ui.consume();
     app.note_action(command.id);
+    let region = match command.id {
+        "view.files" => Some(Region::Sidebar),
+        "view.changes" => Some(Region::List),
+        "view.viewer" => Some(Region::Viewer),
+        "view.log" => Some(Region::Graph),
+        "view.terminal" => Some(Region::Terminal),
+        _ => None,
+    };
+    if let Some(region) = region.filter(|_| app.popup.is_none() && app.current_project().is_some()) {
+        use super::layout_actions::PanelTrigger;
+        if repeat { return; }
+        if matches!(key, Key::Char('0'..='9')) && mods.ctrl && ui.st.held.ctrl {
+            app.press_panel(ui, region, PanelTrigger::Key(Shortcut { key, mods }), command.action);
+            return;
+        }
+        if matches!(region, Region::Graph | Region::Terminal) {
+            app.press_panel(ui, region, PanelTrigger::Single, command.action);
+            return;
+        }
+    }
     (command.action)(app);
 }
 

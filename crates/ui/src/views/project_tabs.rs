@@ -443,8 +443,12 @@ pub fn all_projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &m
     let query = app.project_query();
     let lines = if query.is_empty() { app.project_lines() } else { app.project_lines_matching(&app.project_matches(&query)) };
     let (kept, aside) = app.project_sections(lines);
-    let rows = (kept.len() + aside.len() + usize::from(!aside.is_empty())).max(1);
-    let want = t.s(44.0) + rows as f32 * t.s(42.0) + t.s(36.0);
+    let folded = app.settings.inactive_folded && query.is_empty();
+    let rows = kept.len() + if folded { 0 } else { aside.len() };
+    let header = t.s(42.0);
+    let footer_h = t.s(36.0);
+    let gap = t.s(6.0);
+    let want = header + sidebar::project_list_height(ui, rows, !aside.is_empty()) + gap + footer_h;
     let h = want.min(window.h - top - t.s(12.0)).max(t.s(120.0));
     let x = if anchor.x < window.center().x { anchor.x } else { anchor.right() - w };
     let panel = Rect::new(x.clamp(t.s(8.0), (window.w - w - t.s(8.0)).max(t.s(8.0))), top, w, h).snapped(ui.painter.scale());
@@ -471,8 +475,9 @@ pub fn all_projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &m
         }
         sidebar::search_field(app, ui, platform, field);
         let mut list = panel;
-        list.take_top(t.s(42.0));
-        let footer = list.take_bottom(t.s(36.0));
+        list.take_top(header);
+        let footer = list.take_bottom(footer_h);
+        list.take_bottom(gap);
         ui.clipped(list, |ui| sidebar::projects(app, vs, ui, list, None));
         let add = super::branch_picker::add_row(ui, footer, &l("Add Project…", "添加项目…"));
         ui.tooltip(&add, &l("Right-click to add over SSH", "右键通过 SSH 添加仓库"));

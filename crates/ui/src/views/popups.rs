@@ -928,10 +928,13 @@ fn keymap(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn Pla
         id: (!c.fixed()).then_some(c.id),
         changed: app.shortcut_changed(c.id),
     };
-    let panels = ["view.files", "view.changes", "view.viewer", "view.log", "view.terminal", "view.toolsMaximize"];
-    let mut sections = vec![(l("Panels", "面板开关"), list.iter().filter(|c| panels.contains(&c.id)).map(row_of).collect::<Vec<_>>())];
+    let panels = ["view.files", "view.changes", "view.viewer", "view.log", "view.terminal"];
     let mac = cfg!(target_os = "macos");
     let fixed = |name: String, keys: &str| KeyRow { name, keys: keys.to_string(), id: None, changed: false };
+    let mut panel_rows = list.iter().filter(|c| panels.contains(&c.id)).map(row_of).collect::<Vec<_>>();
+    panel_rows.push(fixed(l("Maximize or Restore One Panel", "放大或还原单个面板"),
+        &if mac { l("⌘ + digit twice", "⌘ + 连按两次数字") } else { l("Ctrl + digit twice", "Ctrl + 连按两次数字") }));
+    let mut sections = vec![(l("Panels", "面板开关"), panel_rows)];
     for group in [Group::Navigate, Group::File, Group::View, Group::Git, Group::Terminal] {
         let mut rows: Vec<_> = list.iter().filter(|c| c.group == group && !panels.contains(&c.id)).map(row_of).collect();
         if group == Group::Terminal && has_terminal {
@@ -1052,9 +1055,8 @@ fn keymap(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn Pla
 fn settings(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn Platform, room: Rect) {
     let t = ui.theme;
     let restart = app.language_needs_restart();
-    let updates = app.updates_supported();
     // As tall as the tallest group, whichever shows: the panel keeps its size as the list on the left moves between them.
-    let tallest = SettingsSection::ALL.iter().map(|s| settings_height(app, ui, *s, restart, updates)).fold(0.0, f32::max);
+    let tallest = SettingsSection::ALL.iter().map(|s| settings_height(app, ui, *s, restart)).fold(0.0, f32::max);
     let h = t.s(48.0) + 1.0 + tallest;
     let rect = room.centered(Size::new(room.w, h.min(room.h))).snapped(ui.painter.scale());
     panel(ui, rect);
@@ -1106,7 +1108,7 @@ fn settings(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn P
 
     // The group's rows scroll when the window is too short for them.
     let section = app.settings_section;
-    let content = settings_height(app, ui, section, restart, updates);
+    let content = settings_height(app, ui, section, restart);
     let view = Rect::new(side.right() + 1.0, below, (rect.right() - side.right() - 1.0).max(0.0), side.h);
     let scroll = vs.scroll(Id::new("settings-scroll"));
     scroll_area(ui, Id::new("settings-scroll"), view, content, scroll);
@@ -1210,72 +1212,15 @@ fn settings(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn P
                     let nw = ui.text_width(&note, t.font(11.5)).ceil();
                     ui.label_with(Rect::new(b.x - t.s(10.0) - nw, r.y, nw + 1.0, r.h), &note, t.font(11.5), t.text3, Align::Left, Overflow::Clip);
                 }
-                if updates {
-                    let r = row(ui, &mut y, &l("Check for updates", "检查更新"));
-                    let titles = vec![l("Automatically", "自动"), l("Manually", "手动")];
-                    let current = usize::from(!app.settings.check_updates);
-                    if let Some(i) = segmented(ui, Id::new("set-updates"), Rect::new(r.right() - control_w, r.y, control_w, r.h), &titles, current) {
-                        app.settings.check_updates = i == 0;
-                        app.settings.save();
-                        if app.settings.check_updates {
-                            app.check_for_updates(false);
-                        }
-                    }
-                    // Where things stand, and the one thing to do about it.
-                    let current = crate::app::update::CURRENT;
-                    // The version running always leads (#53): a failed check used to put its error in its place.
-                    use crate::app::update::Install;
-                    // `offer`: the button opens the update's dialog (or, while it downloads, does nothing).
-                    let (note, button, enabled, offer) = if let Some(install) = &app.update.install {
-                        match install {
-                            Install::Downloading { version: v, .. } => {
-                                let p = install.progress_text();
-                                (lf!("Downloading DiffLens {v}… {p}", "正在下载 {v}… {p}"), l("Update…", "更新…"), false, true)
-                            }
-                            Install::Ready { version: v, installer: Some(_) } => {
-                                (lf!("DiffLens {v} is downloaded · installs when DiffLens restarts", "{v} 已下载 · 重启时安装"), l("Restart…", "重启…"), true, true)
-                            }
-                            Install::Ready { version: v, installer: None } => {
-                                (lf!("DiffLens {v} is installed · used once DiffLens restarts", "{v} 已安装 · 重启后生效"), l("Restart…", "重启…"), true, true)
-                            }
-                        }
-                    } else if app.update.checking {
-                        (lf!("DiffLens {current} · checking…", "当前版本 {current} · 正在检查…"), l("Check Now", "立即检查"), false, false)
-                    } else if let Some(release) = &app.update.available {
-                        let v = &release.version;
-                        let button = if app.can_install(release) { l("Update…", "更新…") } else { l("Download…", "下载…") };
-                        (lf!("You have {current} · DiffLens {v} is available", "当前版本 {current} · {v} 已发布"), button, true, true)
-                    } else {
-                        let note = match &app.update.last {
-                            Some(Err(e)) => lf!("DiffLens {current} · couldn't check: {e}", "当前版本 {current} · 检查失败：{e}"),
-                            Some(Ok(())) => lf!("DiffLens {current} is up to date", "DiffLens {current} 已是最新版本"),
-                            None => lf!("This is DiffLens {current}", "当前版本 {current}"),
-                        };
-                        (note, l("Check Now", "立即检查"), true, false)
-                    };
-                    let line = Rect::new(body.x, y - t.s(10.0), body.w, t.s(24.0));
-                    let bf = t.font_w(11.0, Weight::Semibold);
-                    let bw = ui.text_width(&button, bf).ceil() + t.s(18.0);
-                    let b = Rect::new(line.right() - bw, line.center().y - t.s(11.0), bw, t.s(22.0));
-                    let hit = ui.interact(Id::new("check-updates"), b);
-                    if offer {
-                        ui.round(b, t.s(6.0), t.accent.alpha(if !enabled { 0.45 } else if hit.hovered { 0.85 } else { 1.0 }));
-                        ui.label_with(b, &button, bf, t.on_accent, Align::Center, Overflow::Clip);
-                    } else {
-                        ui.round(b, t.s(6.0), if hit.hovered && enabled { t.hover } else { t.text.alpha(0.06) });
-                        ui.label_with(b, &button, bf, if enabled { t.text } else { t.text3 }, Align::Center, Overflow::Clip);
-                    }
-                    let nw = (b.x - t.s(8.0) - line.x).max(0.0);
-                    ui.label_with(Rect::new(line.x, line.y, nw, line.h), &note, t.font(11.5), t.text3, Align::Right, Overflow::Ellipsis);
-                    if hit.clicked && enabled {
-                        if offer {
-                            app.show_update_dialog();
-                        } else {
-                            app.check_for_updates(true);
-                        }
-                    }
-                    y += t.s(32.0);
-                }
+                // Static version information, with no hit target or update action.
+                let version = format!("DiffLens {}", crate::display_version());
+                let r = row(ui, &mut y, &version);
+                let label = l("Check for Updates", "检查更新");
+                let font = t.font_w(12.0, Weight::Medium);
+                let w = ui.text_width(&label, font).ceil() + t.s(24.0);
+                let button = Rect::new(r.right() - w, r.y, w, r.h);
+                ui.round(button, t.s(6.0), t.text.alpha(0.05));
+                ui.label_with(button, &label, font, t.text3, Align::Center, Overflow::Clip);
             }
             SettingsSection::Themes => y = super::themes::page(app, vs, ui, body) + t.s(16.0),
             SettingsSection::Fonts => {
@@ -1547,12 +1492,10 @@ pub fn author_avatars_note(choice: AuthorAvatars) -> String {
     }
 }
 
-fn settings_height(app: &App, ui: &Ui, section: SettingsSection, restart: bool, updates: bool) -> f32 {
+fn settings_height(app: &App, ui: &Ui, section: SettingsSection, restart: bool) -> f32 {
     let t = ui.theme;
     let (rows, notes, extra) = match section {
-        // Restart Now under the language, the note under how deep added folders are searched (D#101), and the
-        // version with Check Now under the updates.
-        SettingsSection::General => (6 + usize::from(updates), 1, if restart { 32.0 } else { 0.0 } + if updates { 32.0 } else { 0.0 }),
+        SettingsSection::General => (7, 1, if restart { 32.0 } else { 0.0 }),
         SettingsSection::Themes => return t.s(super::themes::HEIGHT + 40.0),
         SettingsSection::Fonts => (if app.has_terminal() { 6 } else { 3 }, 0, 0.0),
         // The web pictures' line.

@@ -2,7 +2,7 @@
 //! without repeating any input or repository actions.
 use crate::text::Layout;
 use cpui::{FillRule, Frame, LineCap, LineJoin, Path, StrokeStyle};
-use diffcode_ui::{
+use difflens_ui::{
     geom::{Color, Point, Rect, Size},
     paint::*,
 };

@@ -336,7 +336,7 @@ pub fn remote_stamp(root: &Path, path: &str) -> Option<String> {
     stamps().lock().unwrap().get(&format!("{}/{path}", key(root))).cloned()
 }
 
-/// Scratch files for git beside a repository (a commit message, an index of DiffCode's own): on this computer for a
+/// Scratch files for git beside a repository (a commit message, an index of DiffLens's own): on this computer for a
 /// repository here, in the temporary folder of the computer the repository is on otherwise, since git reads them
 /// there. Removed when dropped.
 pub struct Scratch {
@@ -355,7 +355,7 @@ impl Scratch {
             std::fs::create_dir_all(&dir)?;
             return Ok(Scratch { local: Some(dir), remote: None });
         };
-        let reply = ssh::run(&at.target, "mktemp -d \"${TMPDIR:-/tmp}/diffcode.XXXXXX\"", None).map_err(remote_error)?;
+        let reply = ssh::run(&at.target, "mktemp -d \"${TMPDIR:-/tmp}/difflens.XXXXXX\"", None).map_err(remote_error)?;
         let path = reply.output_text().trim().to_string();
         if reply.status != 0 || !path.starts_with('/') {
             return Err(std::io::Error::other(reply.error_text()));
@@ -412,7 +412,7 @@ impl Drop for Scratch {
             let _ = std::fs::remove_dir_all(dir);
         } else if let Some(at) = self.remote.take() {
             // Only ever a folder `make` made; removed in the background.
-            if at.path.contains("/diffcode.") {
+            if at.path.contains("/difflens.") {
                 std::thread::spawn(move || {
                     let _ = ssh::run(&at.target, &format!("rm -rf -- {}", quote(&at.path)), None);
                 });
@@ -428,7 +428,7 @@ mod tests {
     use crate::ssh::{Location, Target};
 
     fn folder() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("diffcode-host-{}", crate::diff::unique_name()));
+        let dir = std::env::temp_dir().join(format!("difflens-host-{}", crate::diff::unique_name()));
         std::fs::create_dir_all(&dir).unwrap();
         dir.canonicalize().unwrap()
     }

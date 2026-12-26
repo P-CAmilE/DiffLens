@@ -5,9 +5,9 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use diffcode_ui::ai_api::{self, ApiKey, Endpoint, HttpPost, PostError, PostRequest};
-use diffcode_ui::core::ai::RunError;
-use diffcode_ui::core::git::CancelToken;
+use difflens_ui::ai_api::{self, ApiKey, Endpoint, HttpPost, PostError, PostRequest};
+use difflens_ui::core::ai::RunError;
+use difflens_ui::core::git::CancelToken;
 
 /// A request as it arrived.
 #[derive(Clone, Debug, Default)]

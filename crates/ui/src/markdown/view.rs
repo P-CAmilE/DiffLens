@@ -3128,18 +3128,18 @@ mod tests {
 
     #[test]
     fn the_match_find_is_at_opens_what_hides_it() {
-        let text = "See [the guide](https://example.com/DiffCode) and DiffCode.";
+        let text = "See [the guide](https://example.com/DiffLens) and DiffLens.";
         let mut h = Harness::new(text, false, Vec::new());
         let page = h.hidden();
         assert!(page > 0);
         // Find is at a word in the link's address: the link shows as written, so the match can be seen.
-        let start = text.find("DiffCode").unwrap();
+        let start = text.find("DiffLens").unwrap();
         h.canvas.matches = vec![crate::canvas::SearchMatch { side: Side::Right, line: 0, range: start..start + 8 }];
         h.canvas.current_match = Some(0);
         h.frame(None);
         assert_eq!(h.hidden(), 0);
         // At a word in plain text: nothing to open.
-        let plain = text.rfind("DiffCode").unwrap();
+        let plain = text.rfind("DiffLens").unwrap();
         h.canvas.matches.push(crate::canvas::SearchMatch { side: Side::Right, line: 0, range: plain..plain + 8 });
         h.canvas.current_match = Some(1);
         h.frame(None);

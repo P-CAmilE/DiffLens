@@ -1,6 +1,6 @@
 //! Byte-addressed editor layouts. The display list and hit testing share CPUI's shaped clusters.
 use cpui::{FontSystem, FontWeight, TextDirection};
-use diffcode_ui::{
+use difflens_ui::{
     geom::{Color, Point, Rect, Size},
     paint::*,
 };

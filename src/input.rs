@@ -1,5 +1,5 @@
 use cpui::{Input, Key as K, KeyCode, Shortcut};
-use diffcode_ui::{
+use difflens_ui::{
     geom::Point,
     input::{Event, Key, Modifiers, MouseButton as Button},
 };
@@ -174,6 +174,13 @@ impl InputState {
                     Some(k) => k,
                     None => continue,
                 },
+                // Some macOS input sources report full-width punctuation even with
+                // Command held. Normalize the shortcut only, leaving typed text intact.
+                #[cfg(target_os = "macos")]
+                KeyCode::Char(c @ '！'..='～') if m.cmd => {
+                    let ascii = b'!' + (c as u32 - '！' as u32) as u8;
+                    Key::Char(char::from(ascii).to_ascii_lowercase())
+                }
                 KeyCode::Char(c) => Key::Char(c.to_ascii_lowercase()),
             };
             if cfg!(target_os = "macos") && terminal && m.ctrl && !m.cmd && key != Key::Tab {

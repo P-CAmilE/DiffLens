@@ -3,14 +3,14 @@ resolver = "3"
 members = ["crates/core", "crates/ui"]
 
 [workspace.package]
-version = "0.46.0"
+version = "0.21.0"
 edition = "2021"
 license = "GPL-3.0-only"
 rust-version = "1.89"
 
 [workspace.dependencies]
-diffcode-core = { path = "crates/core" }
-diffcode-ui = { path = "crates/ui" }
+difflens-core = { path = "crates/core" }
+difflens-ui = { path = "crates/ui" }
 
 [package]
 name = "difflens"
@@ -20,7 +20,7 @@ rust-version.workspace = true
 edition = "2024"
 
 [dependencies]
-diffcode-ui.workspace = true
+difflens-ui.workspace = true
 cpui = { path = "../cpui/crates/cpui" }
 cpui-render = { path = "../cpui/crates/cpui-render" }
 cpui-desktop = { path = "../cpui/crates/cpui-desktop" }
@@ -36,7 +36,7 @@ strip = true
 
 [profile.dev.package.cpui-render]
 opt-level = 2
-[profile.dev.package.diffcode-core]
+[profile.dev.package.difflens-core]
 opt-level = 1
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -345,6 +345,7 @@ impl App {
     }
 
     pub fn toggle_terminal(&mut self) {
+        if self.toggle_resolved_by_restore(crate::layout::Region::Terminal) { return; }
         if self.panel_active(crate::layout::Region::Terminal) {
             self.hide_terminals();
         } else {
@@ -554,6 +555,7 @@ impl App {
     }
 
     pub fn toggle_maximized_terminal(&mut self) {
+        if self.restore_panel_zoom() { return; }
         if self.terminals.motion.is_some() {
             return;
         }

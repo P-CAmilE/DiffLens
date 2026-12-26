@@ -1,13 +1,13 @@
 [package]
-name = "diffcode-ui"
-description = "DiffCode's interface: a small drawing toolkit and every view, independent of the platform."
+name = "difflens-ui"
+description = "DiffLens's interface: a small drawing toolkit and every view, independent of the platform."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-diffcode-core.workspace = true
+difflens-core.workspace = true
 # Find in Files: checks a pattern and marks its match on each result line. The small engine keeps the installer small.
 regex-lite = "0.1"
 # The terminal: the screen, scrollback, selection and escape sequences, and the pseudo-console the shell runs on

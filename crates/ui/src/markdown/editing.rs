@@ -2,7 +2,7 @@
 //! whole, items move in and out. Every one of them changes the source the way a careful hand would.
 //!
 //! Nothing here touches a view: each function looks at the text, at what it was read as and at the selection, and
-//! answers with the change to make. This follows `Sources/Dif/UI/MarkdownEditing.swift` function by function, in
+//! answers with the change to make. This follows `MarkdownEditing.swift` function by function, in
 //! UTF-8 bytes where the Mac version counts UTF-16 units.
 
 use std::ops::{Range, RangeInclusive};

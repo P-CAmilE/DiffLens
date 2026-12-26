@@ -68,7 +68,11 @@ pub(crate) fn items(app: &App, full: bool) -> Vec<Item> {
         Item::line(1),
     ];
     if let Some(settings) = commands.iter().find(|c| c.id == "app.settings") {
-        out.push(Item::command(app, settings, 1));
+        let mut item = Item::command(app, settings, 1);
+        if app.popup == Some(Popup::Keymap) && app.keymap_recording.is_some() {
+            item.shortcut.clear();
+        }
+        out.push(item);
     }
     out.extend([
         Item::line(1),
@@ -85,10 +89,7 @@ pub(crate) fn items(app: &App, full: bool) -> Vec<Item> {
         let shown: Vec<_> = commands
             .iter()
             .filter(|c| {
-                c.group == group
-                    && !find(c.id)
-                    && !matches!(c.id, "view.menuBar" | "app.settings")
-                    && (c.id != "help.updates" || app.updates_supported())
+                c.group == group && !find(c.id) && !matches!(c.id, "view.menuBar" | "app.settings")
             })
             .collect();
         for block in shown.chunk_by(|a, b| submenu(a.id) == submenu(b.id)) {
@@ -106,6 +107,12 @@ pub(crate) fn items(app: &App, full: bool) -> Vec<Item> {
                 }
                 out.push(Item::command(app, c, depth));
             }
+        }
+        if group == Group::Navigate {
+            let mut updates =
+                Item::new(1, l("Check for Updates…", "检查更新…"), "help.updates", "");
+            updates.enabled = false;
+            out.push(updates);
         }
         if group == Group::File {
             out.push(Item::group(l("Edit", "编辑")));

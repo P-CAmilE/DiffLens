@@ -1,4 +1,4 @@
-//! DiffCode's platform-neutral core: running git and parsing its output, the diff model, syntax colouring,
+//! DiffLens's platform-neutral core: running git and parsing its output, the diff model, syntax colouring,
 //! commits (whole and partial), history and the rest. Nothing here touches a window or an OS API beyond
 //! files and processes, so all of it is developed and tested on any machine.
 

@@ -279,6 +279,12 @@ impl FileTreeIndex {
         dirs[i].files.sort_by(|a, b| natural_cmp(name_of(&paths[*a as usize]), name_of(&paths[*b as usize])));
     }
 
+    /// Snapshot the index, including folded directory chains. Never recursively
+    /// scan unlisted ignored trees (or follow symlinks) to collect the paths.
+    pub fn directory_paths(&self) -> HashSet<String> {
+        self.dirs.borrow().iter().skip(1).map(|d| d.path.clone()).collect()
+    }
+
     pub fn has_directory(&self, path: &str) -> bool {
         self.by_path.borrow().contains_key(path)
     }
@@ -412,26 +418,6 @@ pub fn ancestors(path: &str) -> Vec<String> {
     }
     out.reverse();
     out
-}
-
-/// The directory rows above `index` that enclose it, outermost first.
-pub fn enclosing(rows: &[TreeRow], index: usize) -> Vec<TreeRow> {
-    if index >= rows.len() {
-        return Vec::new();
-    }
-    let mut chain = Vec::new();
-    let mut depth = rows[index].depth;
-    let mut cursor = index as isize - 1;
-    while depth > 0 && cursor >= 0 {
-        let r = &rows[cursor as usize];
-        if r.depth < depth {
-            chain.push(r.clone());
-            depth = r.depth;
-        }
-        cursor -= 1;
-    }
-    chain.reverse();
-    chain
 }
 
 #[cfg(test)]

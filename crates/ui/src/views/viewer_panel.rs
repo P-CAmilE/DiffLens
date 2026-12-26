@@ -328,7 +328,7 @@ fn more_menu(app: &mut App, anchor: Rect, tools: &[ViewerTool], mut items: Vec<M
 
 fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, mut rect: Rect, tabbed: bool) {
     let t = ui.theme;
-    if app.combined_sidebar && (ui.bounds().w < 900.0 || app.navigation_collapsed) {
+    if app.combined_sidebar && app.maximized_panel().is_none() && (ui.bounds().w < 900.0 || app.navigation_collapsed) {
         let toggle = rect.take_left(t.s(32.0)).inset_xy(t.s(3.0), t.s(7.0));
         let tip = if app.navigation_collapsed { l("Show sidebar", "显示侧栏") } else { l("Hide sidebar", "收起侧栏") };
         if icon_button(ui, Id::new("navigation-toggle"), toggle, Icon::PanelLeft, &tip, true, !app.navigation_collapsed).clicked {
@@ -337,7 +337,13 @@ fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, mut rect: Re
     }
     if app.viewer.request.is_none() {
         if let Some(p) = id.and_then(|id| app.project(id)) {
-            ui.label(rect.inset_xy(t.s(14.0), 0.0), &p.name, t.font_w(13.0, Weight::Medium), t.text2);
+            let font = t.font_w(13.0, Weight::Medium);
+            let mut title = rect.inset_xy(t.s(14.0), 0.0);
+            title.w = title.w.min(ui.text_width(&p.name, font).ceil() + t.s(2.0));
+            ui.label(title, &p.name, font, t.text2);
+            let hit = ui.interact(Id::new("viewer-project"), title);
+            ui.tooltip(&hit, &zoom_tip());
+            viewer_title(app, ui, &hit);
         }
         return;
     }
@@ -501,7 +507,7 @@ fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, mut rect: Re
     ui.clipped(bar, |ui| file_path(app, ui, bar));
 }
 
-fn file_path(app: &App, ui: &mut Ui, rect: Rect) {
+fn file_path(app: &mut App, ui: &mut Ui, rect: Rect) {
     let Some(request) = &app.viewer.request else { return };
     let t = ui.theme;
     let cy = rect.center().y;
@@ -541,7 +547,7 @@ fn file_path(app: &App, ui: &mut Ui, rect: Rect) {
     }
 
     let name_w = ui.text_width(name, name_font).ceil().min(room);
-    let label_start = x;
+    let label_start = rect.x + t.s(6.0);
     let loose = app.viewer.loose;
     let directory = if loose {
         request.root.to_string_lossy().into_owned()
@@ -604,6 +610,9 @@ fn file_path(app: &App, ui: &mut Ui, rect: Rect) {
         let ms = format!("{ms:.0}");
         tip = format!("{tip}\n{}", lf!("Loaded in {ms} ms", "加载用时 {ms} ms"));
     }
+    if app.current_project().is_some() {
+        tip.push_str(&format!("\n{}", zoom_tip()));
+    }
     ui.tooltip(&hover, &tip);
 
     if app.viewer.is_dirty {
@@ -629,6 +638,16 @@ fn file_path(app: &App, ui: &mut Ui, rect: Rect) {
         ui.label_with(Rect::new(x, rect.y, w + 1.0, rect.h), &text, stats_font, color, Align::Left, Overflow::Clip);
         x += w + t.s(6.0);
     }
+    if app.current_project().is_some() { viewer_title(app, ui, &hover); }
+}
+
+fn viewer_title(app: &mut App, ui: &mut Ui, hit: &crate::ui::Response) {
+    if hit.hovered { ui.set_cursor(crate::paint::CursorIcon::Hand); }
+    app.panel_button(ui, hit, crate::layout::Region::Viewer, |_| {});
+}
+
+fn zoom_tip() -> String {
+    l("Double-click to maximize or restore the preview", "双击放大或还原预览")
 }
 
 // MARK: - Tabs (#120)
@@ -638,7 +657,7 @@ const TAB_MOST: f32 = 260.0;
 const TAB_GAP: f32 = 2.0;
 
 /// The files open above the viewer, in a row that scrolls sideways when they do not fit; the one on screen is kept in
-/// view. A click shows a tab, a double-click keeps the preview tab open, the middle button or its ✕ closes it.
+/// view. A click shows a tab, a double-click zooms the viewer, the middle button or its ✕ closes it.
 fn tab_strip(app: &mut App, ui: &mut Ui, id: ProjectId, area: Rect) {
     let t = ui.theme;
     let Some(p) = app.project(id) else { return };
@@ -697,7 +716,6 @@ fn tab_strip(app: &mut App, ui: &mut Ui, id: ProjectId, area: Rect) {
 
     enum Did {
         Show(u64),
-        Keep(u64),
         Close(u64),
         Menu(usize, Point),
     }
@@ -778,7 +796,7 @@ fn tab_strip(app: &mut App, ui: &mut Ui, id: ProjectId, area: Rect) {
             if !tab.pinned {
                 tip = format!(
                     "{tip}\n{}",
-                    l("Preview · the next file picked takes its place; double-click to keep it open", "预览 · 下一个选中的文件会替换它；双击即可固定")
+                    l("Preview · right-click to keep this file open", "预览 · 右键可固定此文件")
                 );
             }
             // The time taken to load the file on screen, as the file name's tooltip has it with no tabs.
@@ -787,13 +805,13 @@ fn tab_strip(app: &mut App, ui: &mut Ui, id: ProjectId, area: Rect) {
                 let ms = format!("{ms:.0}");
                 tip = format!("{tip}\n{}", lf!("Loaded in {ms} ms", "加载用时 {ms} ms"));
             }
+            tip.push_str(&format!("\n{}", zoom_tip()));
+            viewer_title(app, ui, &hit);
             ui.tooltip(&hit, &tip);
             if did.is_none() {
                 if hit.middle {
                     did = Some(Did::Close(tab.id));
-                } else if hit.double_clicked {
-                    did = Some(Did::Keep(tab.id));
-                } else if hit.clicked {
+                } else if hit.clicked && !on {
                     did = Some(Did::Show(tab.id));
                 } else if hit.secondary {
                     did = Some(Did::Menu(i, ui.mouse()));
@@ -817,10 +835,6 @@ fn tab_strip(app: &mut App, ui: &mut Ui, id: ProjectId, area: Rect) {
 
     match did {
         Some(Did::Show(tab)) => app.activate_viewer_tab(id, tab),
-        Some(Did::Keep(tab)) => {
-            app.activate_viewer_tab(id, tab);
-            app.pin_viewer_tab(id, tab);
-        }
         Some(Did::Close(tab)) => app.close_viewer_tab(id, tab),
         Some(Did::Menu(i, at)) => {
             let items = tab_menu(app, id, &tabs, i);
@@ -1026,7 +1040,7 @@ fn note_capsule(ui: &mut Ui, area: Rect, note: &str) {
     let w = ui.text_width(note, font).ceil().min(area.w - t.s(40.0)) + t.s(24.0);
     let h = t.s(24.0);
     let r = Rect::new(area.center().x - w / 2.0, area.y + t.s(10.0), w, h).snapped(ui.painter.scale());
-    ui.painter.shadow(r, h / 2.0, t.s(6.0), Color::BLACK.alpha(0.2));
+    ui.painter.shadow(r, h / 2.0, t.s(6.0), t.shadow);
     ui.round(r, h / 2.0, t.elevated);
     ui.label_with(r.inset_xy(t.s(12.0), 0.0), note, font, t.text2, Align::Center, Overflow::Ellipsis);
 }
@@ -1049,7 +1063,7 @@ fn annotation_card(ui: &mut Ui, area: Rect, entry: &crate::core::annotations::An
     let y = if below + height > area.bottom() { (anchor.y - height - 4.0).max(area.y + 4.0) } else { below };
     let card = Rect::new(x, y, width, height).snapped(ui.painter.scale());
     ui.with_layer(crate::ui::layer::POPUP, |ui| {
-        ui.painter.shadow(card, t.panel_radius(), t.s(10.0), Color::BLACK.alpha(0.25));
+        ui.painter.shadow(card, t.panel_radius(), t.s(10.0), t.shadow);
         ui.round(card, t.panel_radius(), t.elevated);
         ui.painter.stroke_round_rect(card.inset(0.5), t.panel_radius(), 1.0, t.hairline);
         let mut cy = card.y + pad.h;

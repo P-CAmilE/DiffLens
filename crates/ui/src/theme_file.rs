@@ -1,6 +1,6 @@
-//! Colour schemes as files (#26): every colour DiffCode draws with, by name, for a light and a dark side. The built-in
+//! Colour schemes as files (#26): every colour DiffLens draws with, by name, for a light and a dark side. The built-in
 //! schemes are such files too (`themes/` at the top of the repository, the same ones the Mac app reads), and a file the
-//! user imports may give only some colours: the rest come from the scheme it names as its `base`, or DiffCode's own.
+//! user imports may give only some colours: the rest come from the scheme it names as its `base`, or DiffLens's own.
 //!
 //! The format is JSON, read leniently: comments, trailing commas and a byte order mark are allowed, unknown keys are
 //! skipped. Colours are `#RRGGBB` or `#RRGGBBAA` (also `#RGB` and `#RGBA`).
@@ -162,7 +162,7 @@ impl ThemeSpec {
 
 // MARK: - Built-in schemes
 
-/// The schemes DiffCode comes with, as settings.ini spells them.
+/// The schemes DiffLens comes with, as settings.ini spells them.
 pub const BUILTIN_KEYS: [&str; 3] = ["default", "solarized", "dracula"];
 
 /// What Settings calls a built-in scheme.
@@ -199,7 +199,7 @@ pub fn builtin(key: &str) -> Option<&'static ThemeSpec> {
     BUILTIN_KEYS.iter().position(|k| *k == key).map(|i| &all[i])
 }
 
-/// DiffCode's own scheme, what anything unknown falls back to.
+/// DiffLens's own scheme, what anything unknown falls back to.
 pub fn standard() -> &'static ThemeSpec {
     builtin("default").expect("the default scheme is built in")
 }
@@ -284,8 +284,8 @@ impl ThemeFile {
 
 fn not_a_theme() -> String {
     l(
-        "This isn't a DiffCode theme: it has no \"light\" or \"dark\" colors DiffCode knows.",
-        "这不是 DiffCode 的主题文件：里面没有 DiffCode 认识的 “light” 或 “dark” 颜色。",
+        "This isn't a DiffLens theme: it has no \"light\" or \"dark\" colors DiffLens knows.",
+        "这不是 DiffLens 的主题文件：里面没有 DiffLens 认识的 “light” 或 “dark” 颜色。",
     )
 }
 
@@ -642,7 +642,7 @@ mod tests {
         let solarized = builtin("solarized").unwrap();
         assert_eq!(spec.dark[Slot::Window], solarized.dark[Slot::Window]);
         assert_eq!(spec.light, solarized.light);
-        // No base, no name: DiffCode's own colours, named after the file.
+        // No base, no name: DiffLens's own colours, named after the file.
         let spec = ThemeFile::read("\u{feff}{\"light\": {\"ui.window\": \"#EEEEEE\"}}").unwrap().resolve("Mine");
         assert_eq!((spec.name.as_str(), spec.light[Slot::Window]), ("Mine", 0xEEEEEEFF));
         assert_eq!(spec.dark, standard().dark);
@@ -655,9 +655,9 @@ mod tests {
         assert!(error("{\"dark\": {\"ui.window\": 12}}").contains("ui.window"));
         assert!(error("{\"base\": \"monokai\", \"dark\": {\"ui.window\": \"#000\"}}").contains("monokai"));
         assert!(error("{\"dark\": [\"#000\"]}").contains("dark"));
-        // A VS Code theme: JSON, but none of DiffCode's colours.
-        assert!(error("{\"colors\": {\"editor.background\": \"#282A36\"}}").contains("DiffCode"));
-        assert!(error("[1, 2]").contains("DiffCode"));
+        // A VS Code theme: JSON, but none of DiffLens's colours.
+        assert!(error("{\"colors\": {\"editor.background\": \"#282A36\"}}").contains("DiffLens"));
+        assert!(error("[1, 2]").contains("DiffLens"));
         let syntax = error("{\n  \"dark\": {\n    \"ui.window\" \"#000\"\n  }\n}");
         assert!(syntax.contains("line 3"), "{syntax}");
         assert!(error("{\"dark\": {\"ui.window\": \"#000\"}} x").contains("JSON"));

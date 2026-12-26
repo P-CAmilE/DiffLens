@@ -4,7 +4,7 @@
 //! characters and the look of the line, and a key that says both without making them: the layout keeps a line it
 //! laid out for as long as its key stays the same, wherever the line has moved to.
 //!
-//! This follows `Sources/Dif/UI/MarkdownStyler.swift`, which sets the same things as attributes of the Mac's
+//! This follows `MarkdownStyler.swift`, which sets the same things as attributes of the Mac's
 //! text storage.
 
 use std::collections::hash_map::DefaultHasher;

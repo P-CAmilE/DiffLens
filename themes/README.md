@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-DiffCode takes every color it draws from a theme. Three are built in — DiffCode's own (`default.json`), Solarized (`solarized.json`) and Dracula (`dracula.json`, with Dracula's light variant Alucard on the light side) — and you can add your own.
+DiffLens takes every color it draws from a theme. Three are built in — DiffLens's own (`default.json`), Solarized (`solarized.json`) and Dracula (`dracula.json`, with Dracula's light variant Alucard on the light side) — and you can add your own.
 
 In **Settings ▸ Themes**, pick a preview card for each mode. For example, use Solarized in Light Mode and Dracula in Dark Mode. The **Active** label marks the palette currently in use. Set **Settings ▸ General ▸ Appearance** to **System** to switch automatically. Both choices survive appearance changes and restarts.
 
@@ -14,13 +14,13 @@ The same theme file works on Mac, Windows and Linux.
 2. Open it in any text editor and change the name and the colors you want.
 3. Choose **Import Theme…** and pick the file. Under **Custom**, the theme appears only in modes for which the file supplies colors. Select its card to apply it.
 
-Importing a theme with the same name updates only the modes supplied. Importing a dark palette and a light palette in either order combines them into one theme. Each side uses its own `base` before merging. You can also edit the copy in the themes folder (**Show Themes Folder** on the same page); DiffCode reads it again when you switch back to the app.
+Importing a theme with the same name updates only the modes supplied. Importing a dark palette and a light palette in either order combines them into one theme. Each side uses its own `base` before merging. You can also edit the copy in the themes folder (**Show Themes Folder** on the same page); DiffLens reads it again when you switch back to the app.
 
 | | Themes folder |
 |---|---|
-| Mac | `~/Library/Application Support/DiffCode/Themes` |
-| Windows | `%APPDATA%\DiffCode\themes` |
-| Linux | `~/.config/DiffCode/themes` (or `$XDG_CONFIG_HOME/DiffCode/themes`) |
+| Mac | `~/Library/Application Support/DiffLens/Themes` |
+| Windows | `%APPDATA%\DiffLens\themes` |
+| Linux | `~/.config/DiffLens/themes` (or `$XDG_CONFIG_HOME/DiffLens/themes`) |
 
 ## The format
 
@@ -38,10 +38,10 @@ A theme is a JSON file. It may give only some colors; the rest come from its `ba
 ```
 
 - `name`: what Settings lists. Without one, the file's name.
-- `base`: `default`, `solarized` or `dracula`, where the colors the file leaves out come from. Without one, DiffCode's own.
+- `base`: `default`, `solarized` or `dracula`, where the colors the file leaves out come from. Without one, DiffLens's own.
 - `light` and `dark`: colors by key (see below). A theme may give only one side: it is then offered for that mode only (one chosen for the other mode before keeps working there, with its base's colors).
 - Colors are `#RRGGBB`, or `#RRGGBBAA` with an alpha (`#RGB` and `#RGBA` work too). Colors drawn over others, like highlights, selections and hover, usually need some transparency.
-- Comments (`//` and `/* */`) and trailing commas are fine. Keys DiffCode doesn't know are skipped, so a theme written for a newer version still works.
+- Comments (`//` and `/* */`) and trailing commas are fine. Keys DiffLens doesn't know are skipped, so a theme written for a newer version still works.
 
 If a file has a mistake, the import says what and where (`"dark" › "ui.accent" isn't a color…`, or the line and column of a JSON error).
 
@@ -87,6 +87,6 @@ If a file has a mistake, the import says what and where (`"dark" › "ui.accent"
 
 ## The built-in files
 
-The files in this folder are the built-in schemes, written exactly as **Export Current Theme…** writes them. The Windows and Linux builds read them when they are compiled; the Mac app carries them in `Sources/Dif/UI/BuiltinThemeFiles.swift`, which `Scripts/embed-themes.sh` makes from them. After changing one, run that script; the tests fail until the two agree.
+The files in this folder are the built-in schemes, written exactly as **Export Current Theme…** writes them. The Windows and Linux builds read them when they are compiled; the Mac app carries them in `BuiltinThemeFiles.swift`, which `Scripts/embed-themes.sh` makes from them. After changing one, run that script; the tests fail until the two agree.
 
 Dracula's colors follow the [Dracula Theme](https://draculatheme.com) specification.

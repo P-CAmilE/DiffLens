@@ -49,9 +49,8 @@ fn changes_header(app: &mut App, ui: &mut Ui, id: ProjectId, rect: Rect, prefix_
         let Some(p) = app.project(id) else { return };
         let count = if p.comparison.is_some() { p.compare_changes.len() } else { p.changed_files().len() };
         x += ui.theme.s(8.0);
-        if tab_button(ui, &mut x, rect.center().y, &l("Changes", "变更"), Some(count), &app.shortcut_label("view.changes"), true) {
-            app.set_tab(ProjectTab::Changes);
-        }
+        let hit = tab_button(ui, &mut x, rect.center().y, &l("Changes", "变更"), Some(count), &app.shortcut_label("view.changes"), true);
+        app.panel_button(ui, &hit, crate::layout::Region::List, |app| app.set_tab(ProjectTab::Changes));
     }
     change_actions(app, ui, Some(id), rect, x);
 }
@@ -60,7 +59,8 @@ fn changes_header(app: &mut App, ui: &mut Ui, id: ProjectId, rect: Rect, prefix_
 /// A group (no project id) has no stash and rolls back the selection across its repositories.
 pub(super) fn change_actions(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, rect: Rect, x: f32) -> f32 {
     let t = ui.theme;
-    let mut right = rect.right() - t.s(8.0);
+    let margin = if app.combined_sidebar { super::workspace::LAYOUT_SLOT + 4.0 } else { 8.0 };
+    let mut right = rect.right() - t.s(margin);
     let step = t.s(28.0);
     let slots = ((right - x) / step) as usize;
     if slots == 0 {
@@ -123,7 +123,7 @@ pub(super) fn tab_width(ui: &mut Ui, title: &str, count: Option<usize>, selected
     t.s(9.0) * 2.0 + title_w + count_w
 }
 
-pub(super) fn tab_button(ui: &mut Ui, x: &mut f32, cy: f32, title: &str, count: Option<usize>, shortcut: &str, selected: bool) -> bool {
+pub(super) fn tab_button(ui: &mut Ui, x: &mut f32, cy: f32, title: &str, count: Option<usize>, shortcut: &str, selected: bool) -> crate::ui::Response {
     let t = ui.theme;
     let font = t.font_w(12.0, if selected { Weight::Semibold } else { Weight::Medium });
     let count_font = t.font_w(10.5, Weight::Semibold);
@@ -151,9 +151,9 @@ pub(super) fn tab_button(ui: &mut Ui, x: &mut f32, cy: f32, title: &str, count: 
             Overflow::Clip,
         );
     }
-    ui.tooltip(&r, &if shortcut.is_empty() { title.to_string() } else { format!("{title} ({shortcut})") });
+    ui.tooltip(&r, &super::workspace::panel_tip(title, shortcut));
     *x += w;
-    r.clicked
+    r
 }
 
 // MARK: - Change rows

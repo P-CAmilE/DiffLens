@@ -1,6 +1,6 @@
 [package]
-name = "diffcode-core"
-description = "DiffCode's platform-neutral logic: git, diffs, syntax, commits, history."
+name = "difflens-core"
+description = "DiffLens's platform-neutral logic: git, diffs, syntax, commits, history."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -20,7 +20,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 const ROW_SPACING: f32 = 2.0;
-const BOTTOM_PADDING: f32 = 6.0;
+const PROJECT_HEIGHT: f32 = 40.0;
 
 pub fn sidebar(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn Platform, rect: Rect) {
     let t = ui.theme;
@@ -195,11 +195,17 @@ pub(super) fn search_field(app: &mut App, ui: &mut Ui, platform: &mut dyn Platfo
 /// The divider between the projects in use and those set aside as less used (#64).
 const DIVIDER_HEIGHT: f32 = 26.0;
 
+pub(super) fn project_list_height(ui: &Ui, projects: usize, divider: bool) -> f32 {
+    let rows = (projects + usize::from(divider)).max(1);
+    let divider_h = if divider { ui.theme.s(DIVIDER_HEIGHT) } else { 0.0 };
+    (rows - usize::from(divider)) as f32 * ui.theme.s(PROJECT_HEIGHT) + divider_h + (rows - 1) as f32 * ROW_SPACING
+}
+
 /// The projects' list: all of them, or with the projects as tabs (#64) only those in the tab `tab` (its key), which
 /// neither searches, nor shows the divider, nor drags.
 pub(super) fn projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, rect: Rect, tab: Option<&str>) {
     let t = ui.theme;
-    let row_h = t.s(40.0);
+    let row_h = t.s(PROJECT_HEIGHT);
     let divider_h = t.s(DIVIDER_HEIGHT);
     let all = match tab {
         Some(key) => app.tab_lines(key),
@@ -256,7 +262,7 @@ pub(super) fn projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, rect: Rec
         tops.push(y);
         y += if matches!(shown.kind, Item::Divider) { divider_h } else { row_h } + ROW_SPACING;
     }
-    let content = (y - ROW_SPACING + BOTTOM_PADDING).max(0.0);
+    let content = (y - ROW_SPACING).max(0.0);
     let divider_top = items.iter().position(|s| matches!(s.kind, Item::Divider)).map(|i| tops[i]);
 
     let salt = if tab.is_some() { "tab" } else { "all" };
@@ -265,7 +271,7 @@ pub(super) fn projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, rect: Rec
         // The selected project in sight, as a search that ended leaves the whole list.
         let at = items.iter().position(|s| matches!(s.kind, Item::Project(id, ..) if Some(id) == app.selected));
         if let Some(i) = at {
-            scroll.offset = scroll.offset.min(tops[i]).max(tops[i] + row_h + BOTTOM_PADDING - rect.h);
+            scroll.offset = scroll.offset.min(tops[i]).max(tops[i] + row_h - rect.h);
         }
     }
     let mouse = ui.mouse();
@@ -283,6 +289,7 @@ pub(super) fn projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, rect: Rec
     }
     ui.block(Id::new("projects-back").with(salt), rect);
     scroll_area(ui, Id::new("projects-scroll").with(salt), rect, content, scroll);
+    let gutter = crate::widgets::scrollbar_gutter(ui, rect, content);
     let offset = scroll.offset;
 
     // Where a drop would go: below the divider or above it, before the block whose middle is past the pointer.
@@ -319,7 +326,7 @@ pub(super) fn projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, rect: Rec
         for (shown, top) in items.into_iter().zip(tops) {
             let y = rect.y + top - offset;
             let h = if matches!(shown.kind, Item::Divider) { divider_h } else { row_h };
-            let row = Rect::new(rect.x + t.s(8.0), y, rect.w - t.s(16.0), h);
+            let row = Rect::new(rect.x + t.s(8.0), y, rect.w - t.s(16.0) - gutter, h);
             if row.bottom() < rect.y || row.y > rect.bottom() {
                 continue;
             }
@@ -349,7 +356,7 @@ pub(super) fn projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, rect: Rec
             }
         }
         if let Some(line_y) = drop_line {
-            ui.round(Rect::new(rect.x + t.s(10.0), line_y - 1.0, rect.w - t.s(20.0), 2.0), 1.0, t.accent);
+            ui.round(Rect::new(rect.x + t.s(10.0), line_y - 1.0, rect.w - t.s(20.0) - gutter, 2.0), 1.0, t.accent);
         }
     });
     if drag_here {
@@ -868,48 +875,6 @@ pub(super) fn project_menu(app: &mut App, id: ProjectId, at: Point, has_children
         ]);
     }
     app.open_menu(at, items);
-}
-
-pub(super) fn update_status(app: &mut App, ui: &mut Ui, rect: Rect) {
-    let t = ui.theme;
-    // A newer release: a quiet pill until it is installed or skipped (just the arrow when the sidebar is narrow);
-    // while it downloads, how far it has got, then Restart to finish it (#67).
-    use crate::app::update::Install;
-    let pill = match &app.update.install {
-        Some(install @ Install::Downloading { version, .. }) => {
-            Some((install.progress_text(), lf!("Downloading DiffLens {version}…", "正在下载 DiffLens {version}…"), install.fraction().or(Some(0.0))))
-        }
-        Some(Install::Ready { version, .. }) => Some((l("Restart", "重启"), lf!("Restart to update to DiffLens {version}", "重启以更新到 DiffLens {version}"), None)),
-        None => app.update_offered().map(|release| {
-            let v = &release.version;
-            (l("Update", "更新"), lf!("DiffLens {v} is available", "DiffLens {v} 已发布"), None)
-        }),
-    };
-    if let Some((text, tip, fraction)) = pill {
-        let font = t.font_w(11.0, Weight::Semibold);
-        let glyph = t.s(12.0);
-        let full = t.s(8.0) + glyph + t.s(4.0) + ui.text_width(&text, font).ceil() + t.s(9.0);
-        let right = rect.right() - t.s(6.0);
-        if right < rect.x + t.s(32.0) { return; }
-        let w = if right - full >= rect.x + t.s(8.0) { full } else { t.s(26.0) };
-        let r = Rect::new(right - w, rect.center().y - t.s(11.0), w, t.s(22.0));
-        let hit = ui.interact(Id::new("footer-update"), r);
-        ui.round(r, t.s(11.0), t.accent.alpha(if hit.hovered { 0.24 } else { 0.14 }));
-        if let Some(f) = fraction {
-            ui.push_clip(Rect::new(r.x, r.y, r.w * f, r.h));
-            ui.round(r, t.s(11.0), t.accent.alpha(0.22));
-            ui.pop_clip();
-        }
-        let gx = if w == full { r.x + t.s(8.0) } else { r.center().x - glyph / 2.0 };
-        ui.icon(Icon::ArrowDownload, Rect::new(gx, r.center().y - glyph / 2.0, glyph, glyph), t.accent);
-        if w == full {
-            ui.label_with(Rect::new(gx + glyph + t.s(4.0), r.y, r.right() - gx - glyph - t.s(4.0), r.h), &text, font, t.accent, Align::Left, Overflow::Clip);
-        }
-        ui.tooltip(&hit, &tip);
-        if hit.clicked {
-            app.show_update_dialog();
-        }
-    }
 }
 
 fn welcome_icon(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, glyph: Rect) {

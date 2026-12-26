@@ -706,7 +706,7 @@ pub fn spinner(ui: &mut Ui, center: Point, radius: f32, color: Color) {
 pub fn popup_panel(ui: &mut Ui, rect: Rect) {
     let radius = ui.theme.panel_radius();
     let t = ui.theme;
-    ui.painter.shadow(rect, radius, t.s(24.0), Color::BLACK.alpha(if t.dark { 0.45 } else { 0.22 }));
+    ui.painter.shadow(rect, radius, t.s(20.0), t.shadow);
     ui.round(rect, radius, t.elevated);
     ui.painter.stroke_round_rect(rect.inset(0.5), radius, 1.0, t.hairline);
 }
@@ -813,8 +813,12 @@ pub fn filter_field_with(
         ui.painter.stroke_round_rect(rect.inset(0.5), radius, 1.5, t.accent.alpha(0.7));
     }
     let icon = t.s(13.0);
-    ui.icon(icon_kind, Rect::new(rect.x + t.s(8.0), rect.center().y - icon / 2.0, icon, icon), t.text3);
-    let mut inner = rect.inset_by(t.s(26.0), 0.0, t.s(8.0), 0.0);
+    let r = ui.interact(id, rect);
+    let compact = rect.w < t.s(70.0);
+    if !compact {
+        ui.icon(icon_kind, Rect::new(rect.x + t.s(8.0), rect.center().y - icon / 2.0, icon, icon), t.text3);
+    }
+    let mut inner = rect.inset_by(t.s(if compact { 7.0 } else { 26.0 }), 0.0, t.s(8.0), 0.0);
     let mut cleared = false;
     if !field.text.is_empty() {
         let b = Rect::new(rect.right() - t.s(22.0), rect.center().y - t.s(8.0), t.s(16.0), t.s(16.0));
@@ -827,7 +831,6 @@ pub fn filter_field_with(
         }
         inner.w -= t.s(18.0);
     }
-    let r = ui.interact(id, inner);
     if r.hovered {
         ui.set_cursor(crate::paint::CursorIcon::Text);
     }

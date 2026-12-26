@@ -143,9 +143,9 @@ fn is_fresh(path: &std::path::Path) -> bool {
 fn folder() -> PathBuf {
     let env = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
     let base = if cfg!(windows) {
-        env("LOCALAPPDATA").map(|p| p.join("DiffCode"))
+        env("LOCALAPPDATA").map(|p| p.join("DiffLens"))
     } else {
-        env("XDG_CACHE_HOME").or_else(|| env("HOME").map(|h| h.join(".cache"))).map(|p| p.join("DiffCode"))
+        env("XDG_CACHE_HOME").or_else(|| env("HOME").map(|h| h.join(".cache"))).map(|p| p.join("DiffLens"))
     };
     base.unwrap_or_else(|| crate::core::diff::scratch_directory().to_path_buf()).join("avatars")
 }

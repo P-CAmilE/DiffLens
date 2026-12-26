@@ -7,7 +7,7 @@
 //! runs: the first connection tries `exec /bin/sh`, and the failure it gets is what starts the search for Git Bash.
 //! So a test that simply uses the computer is a test of that path.
 
-use diffcode_core::ssh::{self, Target};
+use difflens_core::ssh::{self, Target};
 
 fn target() -> Option<Target> {
     let host = std::env::var("DIF_SSH_TEST_WINDOWS").ok()?;

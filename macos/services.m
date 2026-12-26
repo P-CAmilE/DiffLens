@@ -142,12 +142,25 @@ typedef void (*MenuCallback)(const char *);
 @property(nonatomic, strong) NSMenu *section;
 @end
 
+// Only these application shortcuts stay with AppKit outside menu tracking.
+// In particular, let AppKit handle Command-comma before IME processing.
+static void restoreAppShortcut(NSMenuItem *item) {
+    NSString *command = item.representedObject[0];
+    if ([command isEqualToString:@"window.quit"]) {
+        item.keyEquivalent = @"q";
+    } else if ([command isEqualToString:@"app.settings"] && [item.representedObject[1] isEqualToString:@"⌘,"]) {
+        item.keyEquivalent = @",";
+        item.keyEquivalentModifierMask = NSEventModifierFlagCommand;
+    } else {
+        item.keyEquivalent = @"";
+    }
+}
+
 @implementation DiffLensMenus
 - (void)invoke:(NSMenuItem *)sender {
     self.dispatch([sender.representedObject[0] UTF8String]);
 }
 // Display configured shortcuts in the standard shortcut column while tracking.
-// Outside menu tracking, CPUI routes keys to the editor, terminal or key recorder.
 - (void)menuWillOpen:(NSMenu *)menu {
     if ([menu.title isEqualToString:@"Git"]) self.dispatch("menu.git");
     for (NSMenuItem *item in menu.itemArray) {
@@ -179,8 +192,7 @@ typedef void (*MenuCallback)(const char *);
 }
 - (void)menuDidClose:(NSMenu *)menu {
     for (NSMenuItem *item in menu.itemArray) {
-        if (item.target == self && ![item.representedObject[0] isEqualToString:@"window.quit"])
-            item.keyEquivalent = @"";
+        if (item.target == self) restoreAppShortcut(item);
     }
 }
 @end
@@ -229,7 +241,7 @@ void difflens_menu_item(int depth, const char *title, const char *action, const 
         item.action = @selector(invoke:);
         item.target = menus;
         item.representedObject = @[command, [NSString stringWithUTF8String:shortcut]];
-        if ([command isEqualToString:@"window.quit"]) item.keyEquivalent = @"q";
+        restoreAppShortcut(item);
     }
 }
 void difflens_end_menu(void) {

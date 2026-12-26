@@ -315,7 +315,7 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
-    /// Through DiffCode's own git runs: an MSYS2 git would read `main@{upstream}` as `main@upstream` otherwise (#118).
+    /// Through DiffLens's own git runs: an MSYS2 git would read `main@{upstream}` as `main@upstream` otherwise (#118).
     fn output(root: &Path, args: &[&str]) -> String {
         let out = git::cmd(root, args.iter().copied()).run_string();
         assert!(out.is_ok(), "git {args:?}: {out:?}");

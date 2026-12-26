@@ -1,6 +1,6 @@
 //! Thin wrapper around the `git` executable, plus the parsers for its output.
 //!
-//! Shelling out keeps DiffCode tiny (no libgit2) and guarantees results match what the user sees on the
+//! Shelling out keeps DiffLens tiny (no libgit2) and guarantees results match what the user sees on the
 //! command line. Every call sets `GIT_OPTIONAL_LOCKS=0` so a background refresh never takes the index lock
 //! away from the user's own git. All calls block: the app runs them on worker threads.
 
@@ -167,7 +167,7 @@ impl PosixGit {
     }
 }
 
-/// The git DiffCode runs here, when it is one for MSYS2 or Cygwin (#118); looked at again when git is looked for again.
+/// The git DiffLens runs here, when it is one for MSYS2 or Cygwin (#118); looked at again when git is looked for again.
 pub fn posix_git() -> Option<PosixGit> {
     if !cfg!(windows) {
         return None;
@@ -249,7 +249,7 @@ pub fn candidates() -> Vec<PathBuf> {
     list
 }
 
-/// What DiffCode's own process starts with but the programs it runs must not see.
+/// What DiffLens's own process starts with but the programs it runs must not see.
 const OWN_PROCESS_ONLY_KEYS: &[&str] = &["MallocSpaceEfficient"];
 
 /// The app's environment as handed to child processes: git, the terminal's shell.
@@ -434,7 +434,7 @@ impl Cmd {
             c.env(k, v);
             passed.push(k);
         }
-        // For DiffCode relaying an SSH remote's connection (`--proxy-relay`), started by ssh, started by git.
+        // For DiffLens relaying an SSH remote's connection (`--proxy-relay`), started by ssh, started by git.
         if let (None, Some(proxy)) = (&wsl, crate::proxy::proxy()) {
             c.env(crate::proxy::RELAY_ENV, proxy);
         }

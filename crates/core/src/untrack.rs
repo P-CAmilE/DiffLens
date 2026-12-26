@@ -85,7 +85,7 @@ mod tests {
 
     /// As in the report: a tracked folder with a changed file, and a new file beside it.
     fn repo() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("diffcode-untrack-{}", crate::diff::unique_name()));
+        let root = std::env::temp_dir().join(format!("difflens-untrack-{}", crate::diff::unique_name()));
         std::fs::create_dir_all(&root).unwrap();
         for args in [
             &["init", "-q", "-b", "main"][..],

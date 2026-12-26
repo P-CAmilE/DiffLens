@@ -1,6 +1,6 @@
 use super::*;
 use cpui::{Context, Offscreen, Shortcut};
-use diffcode_ui::{
+use difflens_ui::{
     app::Popup,
     geom::Point,
     paint::{Backend, Font, TextRequest, TextStyle},
@@ -27,6 +27,14 @@ impl Harness {
         self.ctx.input.push_shortcut(shortcut);
         self.step()
     }
+    fn zoom_panel(&mut self, key: char) {
+        self.ctx.input.command = true;
+        self.key(Shortcut::command(key));
+        self.step();
+        self.key(Shortcut::command(key));
+        self.ctx.input.command = false;
+        self.step();
+    }
     fn until(&mut self, condition: impl Fn(&Workspace) -> bool) {
         let start = Instant::now();
         while !condition(&self.app.workspace) {
@@ -47,6 +55,27 @@ impl Harness {
         self.ctx.input.down = false;
         self.ctx.input.released = true;
         self.step();
+    }
+    fn header_x(&self, id: difflens_ui::ui::Id) -> f32 {
+        let hits = |&x: &i32| self.app.state.hit_at(Point::new(x as f32, 58.)) == Some(id);
+        let left = (0..1240).find(hits).expect("header control missing");
+        let right = (left..1240).rfind(hits).unwrap();
+        (left + right) as f32 / 2.
+    }
+    fn double_click_viewer_title(
+        &mut self,
+        id: difflens_ui::ui::Id,
+        zoom: Option<difflens_ui::layout::Region>,
+    ) {
+        self.step();
+        let before = self.app.workspace.maximized_panel();
+        let x = self.header_x(id);
+        self.click(x, 58.);
+        self.step();
+        assert_eq!(self.app.workspace.maximized_panel(), before);
+        self.click(x, 58.);
+        self.step();
+        assert_eq!(self.app.workspace.maximized_panel(), zoom);
     }
     fn snapshot(&self, name: &str) {
         let shot = self.target.snapshot();
@@ -148,7 +177,7 @@ fn title_drag_and_caption_buttons_route_to_the_window() {
 fn windows_menu_sits_under_dialog_dimming_and_picker_shadows() {
     let repo = fixture();
     let mut settings = Settings::default();
-    settings.appearance = diffcode_ui::app::settings::Appearance::Light;
+    settings.appearance = difflens_ui::app::settings::Appearance::Light;
     settings.projects.push(repo.path().canonicalize().unwrap());
     let mut h = Harness::new(settings);
     h.app.windows_chrome = true;
@@ -223,7 +252,7 @@ fn windows_selectors_and_menu_share_a_text_baseline() {
     );
     let mut settings = Settings::default();
     settings.projects.push(repo);
-    settings.appearance = diffcode_ui::app::settings::Appearance::Dark;
+    settings.appearance = difflens_ui::app::settings::Appearance::Dark;
     let mut h = Harness::new(settings);
     h.app.windows_chrome = true;
     h.until(|a| a.viewer.hunk_count() > 0 && a.current_project().unwrap().branch_label() == "File");
@@ -302,7 +331,7 @@ fn windows_title_contains_menus_and_window_controls_even_with_no_sidebar() {
     assert!(h.app.workspace.settings.menu_bar_visible);
     h.app
         .workspace
-        .set_layout(diffcode_ui::layout::Preset::PreviewOnly);
+        .set_layout(difflens_ui::layout::Preset::PreviewOnly);
     h.step();
     h.step();
     let x = h.app.workspace.views.title_space.x;
@@ -330,6 +359,11 @@ fn mac_title_reserves_native_buttons_and_menus_use_the_command_table() {
     h.click(120., 19.);
     assert!(h.app.workspace.tabs.list.is_some());
     let entries = menu::native::items(&h.app.workspace, false);
+    let updates = entries
+        .iter()
+        .find(|item| item.id == "help.updates")
+        .unwrap();
+    assert!(!updates.enabled && updates.shortcut.is_empty());
     let groups: Vec<_> = entries
         .iter()
         .filter(|item| item.depth == 0)
@@ -391,7 +425,7 @@ fn docked_graph_tracks_branches_search_and_project_selection() {
         repo.path().canonicalize().unwrap(),
         other.path().canonicalize().unwrap(),
     ]);
-    settings.appearance = diffcode_ui::app::settings::Appearance::Light;
+    settings.appearance = difflens_ui::app::settings::Appearance::Light;
     let mut h = Harness::new(settings);
     h.until(|a| {
         a.git_graph.rows.len() == 4
@@ -406,17 +440,17 @@ fn docked_graph_tracks_branches_search_and_project_selection() {
     h.snapshot("workspace");
     h.click(1000., 678.);
     h.until(|a| !a.viewer.is_loading && a.viewer.request.as_ref().is_some_and(|r| {
-        matches!(&r.source, diffcode_ui::core::diff::Source::Commit { hash, .. } if hash == &a.git_graph.rows[0].commit.hash)
+        matches!(&r.source, difflens_ui::core::diff::Source::Commit { hash, .. } if hash == &a.git_graph.rows[0].commit.hash)
     }));
     assert_eq!(
         h.app.workspace.current_project().unwrap().tab,
-        diffcode_ui::app::project::ProjectTab::Changes
+        difflens_ui::app::project::ProjectTab::Changes
     );
     h.click(120., 117.);
     h.until(|a| {
         !a.viewer.is_loading
             && a.viewer.request.as_ref().is_some_and(|r| {
-                matches!(&r.source, diffcode_ui::core::diff::Source::Worktree { .. })
+                matches!(&r.source, difflens_ui::core::diff::Source::Worktree { .. })
             })
     });
     h.click(365., 530.);
@@ -432,11 +466,11 @@ fn docked_graph_tracks_branches_search_and_project_selection() {
     // Enter can precede the background request for this commit's file list.
     h.key(Shortcut::new(cpui::Key::Enter));
     h.until(|a| !a.viewer.is_loading && a.viewer.request.as_ref().is_some_and(|r| {
-        matches!(&r.source, diffcode_ui::core::diff::Source::Commit { hash, .. } if hash == &a.git_graph.rows[1].commit.hash)
+        matches!(&r.source, difflens_ui::core::diff::Source::Commit { hash, .. } if hash == &a.git_graph.rows[1].commit.hash)
     }));
     assert_eq!(
         h.app.workspace.current_project().unwrap().tab,
-        diffcode_ui::app::project::ProjectTab::Changes
+        difflens_ui::app::project::ProjectTab::Changes
     );
 
     h.until(|a| {
@@ -445,13 +479,15 @@ fn docked_graph_tracks_branches_search_and_project_selection() {
             .as_ref()
             .is_some_and(|d| d.hash == a.git_graph.rows[1].commit.hash)
     });
-    h.click(1219., 725.);
-    h.step();
-    assert!(h.app.workspace.tools_maximized);
-    h.snapshot("graph-maximized");
-    h.click(1219., 725.);
-    h.step();
-    assert!(!h.app.workspace.tools_maximized);
+    for zoom in [Some(difflens_ui::layout::Region::Graph), None] {
+        h.click(1076., 725.);
+        h.click(1076., 725.);
+        h.step();
+        assert_eq!(h.app.workspace.maximized_panel(), zoom);
+        if zoom.is_some() {
+            h.snapshot("graph-maximized");
+        }
+    }
     h.app.workspace.toggle_git_graph();
     h.step();
     assert_eq!(h.app.workspace.popup, Some(Popup::GitGraph));
@@ -482,7 +518,7 @@ fn docked_graph_tracks_branches_search_and_project_selection() {
 
 #[test]
 fn adaptive_workspace_preserves_preferences_across_breakpoints() {
-    use diffcode_ui::layout::Preset;
+    use difflens_ui::layout::Preset;
     let temp = tempfile::tempdir().unwrap();
     let repo = temp.path().canonicalize().unwrap().join("DiffLens");
     fs::rename(fixture().path(), &repo).unwrap();
@@ -583,7 +619,7 @@ impl Workspace {
     assert!(!h.app.workspace.files_tab);
     assert_eq!(
         h.app.workspace.focus,
-        Some(diffcode_ui::app::ids::commit_message())
+        Some(difflens_ui::app::ids::commit_message())
     );
     h.snapshot("review-commit");
     h.app.workspace.focus_viewer();
@@ -642,12 +678,12 @@ fn tabbed_tools_keep_the_shell_alive_and_restore_focus() {
     h.until(|a| a.terminal_has_focus() && !a.terminals.pane_rects.is_empty());
     let session = h.app.workspace.shown_terminal().unwrap();
     h.key(Shortcut::command('4'));
-    h.step();
+    h.until(|a| a.history_tab);
     assert!(h.app.workspace.terminals.pane_rects.is_empty());
     assert!(!h.app.workspace.terminal_has_focus());
     assert!(h.app.workspace.history_tab);
     h.key(Shortcut::command('5'));
-    h.step();
+    h.until(|a| a.terminal_has_focus());
     assert_eq!(h.app.workspace.shown_terminal(), Some(session));
     assert!(h.app.workspace.terminal_has_focus());
     assert!(!h.app.workspace.terminals.pane_rects.is_empty());
@@ -657,14 +693,14 @@ fn tabbed_tools_keep_the_shell_alive_and_restore_focus() {
 #[test]
 fn bottom_tools_share_the_dock_across_all_layouts() {
     use Region::*;
-    use diffcode_ui::layout::{Preset, Region};
+    use difflens_ui::layout::{Preset, Region};
     let repo = fixture();
     let mut settings = Settings::default();
     settings.projects.push(repo.path().canonicalize().unwrap());
     settings.terminal_shell = Some("/bin/sh".into());
     let mut h = Harness::new(settings);
     h.until(|a| a.git_graph.rows.len() == 1 && a.viewer.hunk_count() > 0);
-    h.click(1132., 725.);
+    h.click(1162., 725.);
     h.until(|a| !a.terminals.pane_rects.is_empty());
     let pane = h.app.workspace.terminals.pane_rects[0].1;
     assert!(pane.x > 620. && pane.y > 350.);
@@ -677,18 +713,14 @@ fn bottom_tools_share_the_dock_across_all_layouts() {
         assert_eq!(shown.contains(&Sidebar), preset != Preset::PreviewOnly);
         assert!(shown.ends_with(&[Viewer, Graph, Terminal]));
     }
-    h.click(1219., 725.);
-    h.step();
-    assert_eq!(h.app.workspace.shown_regions(), [Graph, Terminal]);
-    h.click(1046., 725.);
-    h.step();
-    assert_eq!(h.app.workspace.shown_regions(), [Terminal]);
-    h.click(1132., 725.);
-    h.step();
+    h.click(1076., 725.);
+    h.until(|a| !a.settings.graph_visible);
+    assert_eq!(h.app.workspace.shown_regions(), [Viewer, Terminal]);
+    h.click(1162., 725.);
+    h.until(|a| !a.terminals.visible);
     assert_eq!(h.app.workspace.shown_regions(), [Viewer]);
-    assert!(!h.app.workspace.tools_maximized);
-    h.click(1046., 725.);
-    h.step();
+    h.click(1076., 725.);
+    h.until(|a| a.settings.graph_visible);
     assert_eq!(h.app.workspace.shown_regions(), [Viewer, Graph]);
     h.app.workspace.terminals.terminate_all();
 }
@@ -722,6 +754,10 @@ fn header_picks_a_branch_and_a_linked_worktree() {
     h.step();
     assert!(h.app.workspace.tabs.list.is_some());
     h.snapshot("project-picker");
+    let bar = difflens_ui::ui::Id::new("projects-scroll")
+        .with("all")
+        .with("bar");
+    assert!(!(0..550).any(|x| h.app.state.hit_at(Point::new(x as f32, 100.)) == Some(bar)));
     h.key(Shortcut::new(cpui::Key::Escape));
     h.step();
     assert!(h.app.workspace.tabs.list.is_none());
@@ -754,7 +790,7 @@ fn header_picks_a_branch_and_a_linked_worktree() {
 
 #[test]
 fn file_history_opens_in_graph_alongside_changes() {
-    use diffcode_ui::core::diff::Source;
+    use difflens_ui::core::diff::Source;
     let repo = fixture();
     let mut settings = Settings::default();
     settings.graph_visible = false;
@@ -777,13 +813,13 @@ fn file_history_opens_in_graph_alongside_changes() {
     h.step();
     assert_eq!(
         h.app.workspace.settings.log_details,
-        diffcode_ui::app::settings::LogDetails::Message
+        difflens_ui::app::settings::LogDetails::Message
     );
     h.click(990., 530.);
     h.step();
     assert_eq!(
         h.app.workspace.settings.log_details,
-        diffcode_ui::app::settings::LogDetails::All
+        difflens_ui::app::settings::LogDetails::All
     );
     h.click(365., 530.);
     h.ctx.input.text.push_str("no-matching-subject");
@@ -814,7 +850,7 @@ fn file_history_opens_in_graph_alongside_changes() {
     assert!(!h.app.workspace.current_project().unwrap().scoped_history());
     h.app
         .workspace
-        .set_layout(diffcode_ui::layout::Preset::PreviewOnly);
+        .set_layout(difflens_ui::layout::Preset::PreviewOnly);
     h.app.workspace.show_folder_history("src", id);
     h.step();
     assert!(!h.app.workspace.list_visible);
@@ -823,7 +859,7 @@ fn file_history_opens_in_graph_alongside_changes() {
 
 #[test]
 fn capped_graph_can_continue_in_the_same_panel() {
-    use diffcode_ui::app::git_graph::{MAX_COMMITS, PAGE_SIZE};
+    use difflens_ui::app::git_graph::{MAX_COMMITS, PAGE_SIZE};
     use std::io::Write;
     use std::process::Stdio;
     let repo = fixture();
@@ -867,8 +903,8 @@ fn capped_graph_can_continue_in_the_same_panel() {
 
 #[test]
 fn footer_omits_commit_and_right_controls_open_their_panels() {
-    use diffcode_ui::app::ids;
-    use diffcode_ui::layout::Preset;
+    use difflens_ui::app::ids;
+    use difflens_ui::layout::Preset;
     let repo = fixture();
     let mut settings = Settings::default();
     settings.projects.push(repo.path().canonicalize().unwrap());
@@ -884,7 +920,7 @@ fn footer_omits_commit_and_right_controls_open_their_panels() {
     assert!(h.app.workspace.list_visible);
     assert_eq!(h.app.workspace.focus, Some(ids::commit_message()));
     assert!(!h.app.workspace.current_project().unwrap().is_committing);
-    for (x, popup) in [(988., Popup::Keymap), (958., Popup::Settings)] {
+    for (x, popup) in [(1018., Popup::Keymap), (988., Popup::Settings)] {
         h.click(x, 725.);
         h.step();
         assert_eq!(h.app.workspace.popup, Some(popup));
@@ -901,7 +937,7 @@ fn sync_buttons_grow_for_counts_and_shrink_when_up_to_date() {
     let repo = fixture();
     let mut settings = Settings::default();
     settings.projects.push(repo.path().canonicalize().unwrap());
-    settings.appearance = diffcode_ui::app::settings::Appearance::Light;
+    settings.appearance = difflens_ui::app::settings::Appearance::Light;
     let mut h = Harness::new(settings);
     h.until(|a| a.viewer.hunk_count() > 0 && !a.git_graph.rows.is_empty());
     let right_edge = |h: &Harness| {
@@ -933,8 +969,8 @@ fn sync_buttons_grow_for_counts_and_shrink_when_up_to_date() {
 
 #[test]
 fn pull_progress_and_cancel_stay_in_the_pull_slot() {
-    use diffcode_ui::app::project::GitActivity;
-    use diffcode_ui::core::git::CancelToken;
+    use difflens_ui::app::project::GitActivity;
+    use difflens_ui::core::git::CancelToken;
     let repo = fixture();
     let mut settings = Settings::default();
     settings.projects.push(repo.path().canonicalize().unwrap());
@@ -954,8 +990,8 @@ fn pull_progress_and_cancel_stay_in_the_pull_slot() {
 
 #[test]
 fn status_pull_updates_a_clone_from_its_local_upstream() {
-    use diffcode_ui::app::project::GitActivity;
-    use diffcode_ui::core::git;
+    use difflens_ui::app::project::GitActivity;
+    use difflens_ui::core::git;
     let upstream = fixture();
     let clone = tempfile::tempdir().unwrap();
     let path = clone.path().canonicalize().unwrap();
@@ -1146,7 +1182,7 @@ fn layout_handles_multibyte_clusters_tabs_and_newlines() {
 fn exports_markdown_as_pdf() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("page.pdf");
-    let mut doc = diffcode_ui::markdown::export::MarkdownExport::new(
+    let mut doc = difflens_ui::markdown::export::MarkdownExport::new(
         "# Demo\n\n$$x^2$$\n".into(),
         "demo.md".into(),
         None,
@@ -1234,7 +1270,7 @@ fn cpui_menu_uses_the_same_actions_as_the_keyboard() {
 
 #[test]
 fn opens_markdown_and_switches_repository_tabs_and_history() {
-    use diffcode_ui::markdown::MarkdownMode;
+    use difflens_ui::markdown::MarkdownMode;
     let (a, b) = (fixture(), fixture());
     fs::write(a.path().join("README.md"),"# DiffLens\n\n- [ ] Review\n\n$$x^2+y^2=z^2$$\n\n```mermaid\nflowchart LR\nA[Review] --> B[Commit]\n```\n").unwrap();
     let mut settings = Settings::default();
@@ -1243,7 +1279,7 @@ fn opens_markdown_and_switches_repository_tabs_and_history() {
         b.path().canonicalize().unwrap(),
     ]);
     settings.project_tabs = true;
-    settings.appearance = diffcode_ui::app::settings::Appearance::Light;
+    settings.appearance = difflens_ui::app::settings::Appearance::Light;
     let mut h = Harness::new(settings);
     h.until(|app| app.projects.len() == 2 && app.projects.iter().all(|p| !p.changes().is_empty()));
     let first = h.app.workspace.projects[0].id;
@@ -1270,7 +1306,7 @@ fn opens_markdown_and_switches_repository_tabs_and_history() {
 #[test]
 #[cfg(unix)]
 fn terminal_executes_in_the_selected_worktree() {
-    use diffcode_ui::terminal::{Shell, ShellKind};
+    use difflens_ui::terminal::{Shell, ShellKind};
     let repo = fixture();
     let mut settings = Settings::default();
     settings.projects.push(repo.path().canonicalize().unwrap());
@@ -1330,7 +1366,7 @@ fn folder_dialog_cancel_and_retry_delivers_one_project() {
 
 #[test]
 fn swift_keymap_symbols_import_as_portable_bindings() {
-    use diffcode_ui::app::commands::Shortcut as Binding;
+    use difflens_ui::app::commands::Shortcut as Binding;
     for (mac, portable) in [
         ("⇧⌘O", "Ctrl+Shift+O"),
         ("⌥⌘→", "Ctrl+Alt+Right"),
@@ -1363,6 +1399,15 @@ fn dropping_a_file_keeps_the_pinned_tab_and_code_folds_are_reversible() {
     let tabs = &h.app.workspace.current_project().unwrap().viewer_tabs;
     assert_eq!(tabs.len(), 2);
     assert!(tabs[0].pinned && !tabs[1].pinned);
+    let active = difflens_ui::ui::Id::new("viewer-tab").with(tabs[1].id);
+    for zoom in [Some(difflens_ui::layout::Region::Viewer), None] {
+        h.double_click_viewer_title(active, zoom);
+        assert_eq!(
+            h.app.workspace.viewer.request.as_ref().unwrap().path,
+            "second.rs"
+        );
+    }
+    h.step();
     h.key(Shortcut::command('-').shift());
     assert!(!h.app.workspace.viewer.canvas.folded_blocks().is_empty());
     h.snapshot("folded-tabs");
@@ -1387,7 +1432,7 @@ fn dropping_a_file_keeps_the_pinned_tab_and_code_folds_are_reversible() {
 
 #[test]
 fn action_search_refreshes_and_git_flow_opens_in_the_current_project() {
-    use diffcode_ui::app::search::QuickItem;
+    use difflens_ui::app::search::QuickItem;
     let repo = fixture();
     let mut settings = Settings::default();
     settings.projects.push(repo.path().canonicalize().unwrap());
@@ -1434,12 +1479,12 @@ fn cpui_exposes_the_api_dialog_and_hides_cli_review_in_api_mode() {
     h.snapshot("ai-service");
     h.key(Shortcut::new(cpui::Key::Escape));
     let app = &mut h.app.workspace;
-    app.settings.ai_api = Some(diffcode_ui::ai_api::Endpoint {
+    app.settings.ai_api = Some(difflens_ui::ai_api::Endpoint {
         address: "http://localhost:11434/v1".into(),
         model: "test".into(),
     });
     app.use_ai_api();
-    let commands = diffcode_ui::app::commands::commands(app);
+    let commands = difflens_ui::app::commands::commands(app);
     assert!(commands.iter().any(|c| c.id == "git.generateMessage"));
     assert!(!commands.iter().any(|c| c.id == "git.reviewHead"));
 }
@@ -1447,7 +1492,7 @@ fn cpui_exposes_the_api_dialog_and_hides_cli_review_in_api_mode() {
 #[test]
 #[cfg(unix)]
 fn project_script_runs_in_a_terminal_that_can_be_split_and_restored() {
-    use diffcode_ui::app::project_scripts::ProjectScript;
+    use difflens_ui::app::project_scripts::ProjectScript;
     let repo = fixture();
     let mut settings = Settings::default();
     settings.projects.push(repo.path().canonicalize().unwrap());
@@ -1596,7 +1641,7 @@ fn generate_message_uses_the_local_service_and_populates_the_commit_box() {
 #[cfg(target_os = "macos")]
 #[test]
 fn mac_bindings_preserve_control_and_command_and_find_next() {
-    use diffcode_ui::app::commands::{Shortcut as Binding, commands};
+    use difflens_ui::app::commands::{Shortcut as Binding, commands};
     let left = Binding::parse("⌃⌘←").unwrap();
     assert_ne!(left, Binding::parse("⌘←").unwrap());
     assert_ne!(left, Binding::parse("⌃←").unwrap());
@@ -1741,7 +1786,7 @@ fn window_shortcuts_use_cpui_and_follow_the_close_confirmation_path() {
 
 #[test]
 fn flow_menu_respects_custom_prefixes_and_pending_finishes() {
-    use diffcode_ui::core::git_flow::{GitFlow, Kind, Pending, State};
+    use difflens_ui::core::git_flow::{GitFlow, Kind, Pending, State};
     let repo = fixture();
     let mut settings = Settings::default();
     settings.projects.push(repo.path().canonicalize().unwrap());
@@ -1769,7 +1814,7 @@ fn flow_menu_respects_custom_prefixes_and_pending_finishes() {
 
 #[test]
 fn reopening_an_existing_project_keeps_its_local_config() {
-    use diffcode_ui::core::git;
+    use difflens_ui::core::git;
     let repo = fixture();
     let path = repo.path().canonicalize().unwrap();
     git::run(
@@ -1808,7 +1853,7 @@ fn add_project_dialog_keeps_every_selected_repository() {
     h.until(|app| app.projects.iter().all(|p| p.has_loaded));
     for repo in &repos {
         for key in ["gc.writeCommitGraph", "fetch.writeCommitGraph"] {
-            let value = diffcode_ui::core::git::run_string(
+            let value = difflens_ui::core::git::run_string(
                 repo.path(),
                 ["config", "--local", "--get", key],
             )
@@ -1868,7 +1913,7 @@ fn theme_picker_shows_both_default_palettes() {
     let mut h = Harness::new(Settings::default());
     h.step();
     h.key(Shortcut::command(','));
-    h.app.workspace.settings_section = diffcode_ui::app::settings::SettingsSection::Themes;
+    h.app.workspace.settings_section = difflens_ui::app::settings::SettingsSection::Themes;
     h.step();
     h.step();
     assert_eq!(h.app.workspace.popup, Some(Popup::Settings));
@@ -1883,7 +1928,8 @@ fn general_settings_do_not_scan_font_files() {
     h.step();
     assert_eq!(h.app.workspace.popup, Some(Popup::Settings));
     assert!(h.app.workspace.font_choices.is_none());
-    h.app.workspace.settings_section = diffcode_ui::app::settings::SettingsSection::Fonts;
+    h.snapshot("settings-disabled-updates");
+    h.app.workspace.settings_section = difflens_ui::app::settings::SettingsSection::Fonts;
     h.step();
     let (default, fonts) = h.app.workspace.font_choices.as_ref().unwrap();
     assert_eq!(default, platform::DEFAULT_MONO);
@@ -1935,7 +1981,7 @@ fn unchanged_workspace_reuses_pixels_until_content_changes() {
 
 #[test]
 fn graph_detail_modes_share_the_search_row_and_keep_the_selected_commit() {
-    use diffcode_ui::app::settings::{Appearance, LogDetails};
+    use difflens_ui::app::settings::{Appearance, LogDetails};
     let repo = fixture();
     let mut settings = Settings::default();
     settings.appearance = Appearance::Light;
@@ -1970,13 +2016,13 @@ fn graph_detail_modes_share_the_search_row_and_keep_the_selected_commit() {
     assert_eq!(h.app.workspace.settings.log_details, LogDetails::Files);
     h.click(1005., 196.);
     h.until(|a| a.popup.is_none() && a.viewer.request.as_ref().is_some_and(|r| {
-        matches!(&r.source, diffcode_ui::core::diff::Source::Commit { hash: id, .. } if Some(id) == hash.as_ref())
+        matches!(&r.source, difflens_ui::core::diff::Source::Commit { hash: id, .. } if Some(id) == hash.as_ref())
     }));
 }
 
 #[test]
 fn graph_message_receives_wheel_over_selectable_text() {
-    use diffcode_ui::ui::Id;
+    use difflens_ui::ui::Id;
     let repo = fixture();
     let mut settings = Settings::default();
     settings.projects.push(repo.path().canonicalize().unwrap());
@@ -2048,12 +2094,12 @@ fn project_panels_follow_git_and_keep_shells_separate() {
 
 #[test]
 fn panel_shortcuts_toggle_independently_even_with_terminal_focus() {
-    use diffcode_ui::layout::Region::*;
+    use difflens_ui::layout::Region::*;
     let repo = fixture();
     let mut settings = Settings::default();
-    settings.layout = diffcode_ui::layout::Preset::Columns;
+    settings.layout = difflens_ui::layout::Preset::Columns;
     settings.projects.push(repo.path().canonicalize().unwrap());
-    settings.appearance = diffcode_ui::app::settings::Appearance::Light;
+    settings.appearance = difflens_ui::app::settings::Appearance::Light;
     #[cfg(unix)]
     {
         settings.terminal_shell = Some("/bin/sh".into());
@@ -2068,15 +2114,13 @@ fn panel_shortcuts_toggle_independently_even_with_terminal_focus() {
         h.app.workspace.focus_terminal();
         h.step();
         h.key(Shortcut::command(key));
-        h.step();
+        h.until(|a| !a.is_on(region));
         let rest: Vec<_> = all.into_iter().filter(|&r| r != region).collect();
         assert_eq!(h.app.workspace.shown_regions(), rest);
         h.key(Shortcut::command(key));
-        h.step();
+        h.until(|a| a.is_on(region));
         assert_eq!(h.app.workspace.shown_regions(), all);
     }
-    h.key(Shortcut::command('0'));
-    assert_eq!(h.app.workspace.shown_regions(), [Graph, Terminal]);
     h.key(Shortcut::command('0'));
     assert_eq!(h.app.workspace.shown_regions(), all);
     h.key(Shortcut::command('/'));
@@ -2089,4 +2133,583 @@ fn panel_shortcuts_toggle_independently_even_with_terminal_focus() {
     assert_eq!(h.app.workspace.keymap_filter.text, "terminal");
     h.snapshot("keymap-filtered");
     h.app.workspace.terminals.terminate_all();
+}
+
+#[test]
+fn commit_draft_keeps_manual_scroll_until_editing_resumes() {
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0);
+    h.key(Shortcut::command('k'));
+    h.ctx.input.text = "Review this change\n".repeat(50);
+    h.step();
+    h.step();
+    let caret = h.app.state.ime_area.unwrap();
+    h.ctx.input.pointer = Some((caret.x + 8., caret.y - 8.));
+    h.ctx.input.scroll = -48.;
+    h.step();
+    let scrolled = h.app.state.ime_area.unwrap().y;
+    assert!(scrolled > caret.y + 40.);
+    h.step();
+    assert_eq!(h.app.state.ime_area.unwrap().y, scrolled);
+    h.ctx.input.text.push('x');
+    h.step();
+    assert_eq!(h.app.state.ime_area.unwrap().y, caret.y);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn settings_shortcut_handles_full_width_comma_and_respects_rebinding() {
+    let mut h = Harness::new(Settings::default());
+    h.step();
+    h.key(Shortcut::command('，'));
+    assert_eq!(h.app.workspace.popup, Some(Popup::Settings));
+    h.key(Shortcut::new(cpui::Key::Escape));
+    h.app
+        .workspace
+        .settings
+        .shortcuts
+        .push(("app.settings".into(), "Ctrl+9".into()));
+    h.key(Shortcut::command(','));
+    assert_eq!(h.app.workspace.popup, None);
+    h.key(Shortcut::command('9'));
+    assert_eq!(h.app.workspace.popup, Some(Popup::Settings));
+    h.app.workspace.settings.shortcuts.clear();
+    h.app.workspace.present(Popup::Keymap);
+    h.app.workspace.keymap_recording = Some("view.log");
+    let entries = menu::native::items(&h.app.workspace, false);
+    assert!(
+        entries
+            .iter()
+            .any(|i| i.id == "app.settings" && i.shortcut.is_empty())
+    );
+    h.key(Shortcut::command(','));
+    assert_eq!(h.app.workspace.popup, Some(Popup::Keymap));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn settings_shortcut_can_replace_a_context_menu() {
+    use difflens_ui::app::MenuItem;
+    let mut h = Harness::new(Settings::default());
+    h.step();
+    h.app
+        .workspace
+        .open_menu(Point::new(100., 100.), vec![MenuItem::new("Test", |_| {})]);
+    h.step();
+    h.key(Shortcut::command(','));
+    assert_eq!(h.app.workspace.popup, Some(Popup::Settings));
+    assert!(h.app.workspace.menu.is_none());
+}
+
+#[test]
+fn picker_rows_leave_room_for_scrollbar_and_footer() {
+    use difflens_ui::ui::Id;
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    settings.prominent_scrollbars = true;
+    let mut h = Harness::new(settings);
+    h.until(|a| !a.git_graph.refs.is_empty());
+    let branch = h.app.workspace.git_graph.refs[0].clone();
+    for i in 1..20 {
+        let mut item = branch.clone();
+        item.name = format!("refs/heads/topic-{i}");
+        item.short_name = format!("topic-{i}");
+        item.is_head = false;
+        h.app.workspace.git_graph.refs.push(item);
+    }
+    h.click(h.app.workspace.views.title_space.x - 36., 19.);
+    h.step();
+    h.snapshot("branch-scroll");
+    let at = |x: i32, y: i32| h.app.state.hit_at(Point::new(x as f32, y as f32));
+    let item = Id::new("branch-picker-item").with(&branch.name);
+    let bar = Id::new("branch-picker-scroll").with("bar");
+    let add = Id::new("picker-new").with("New Branch…");
+    let x = h.app.workspace.views.title_space.x as i32;
+    let y = (40..450).find(|&y| at(x, y) == Some(item)).unwrap() + 10;
+    let end = (x..1240).rfind(|&x| at(x, y) == Some(item)).unwrap();
+    let track = (x..1240).find(|&x| at(x, y) == Some(bar)).unwrap();
+    let last = (40..500).rfind(|&y| at(track, y) == Some(bar)).unwrap();
+    let footer = (40..500).find(|&y| at(x, y) == Some(add)).unwrap();
+    assert!(track - end >= 4, "no gap between row and scrollbar");
+    assert!(footer - last >= 10, "list touches the footer divider");
+}
+
+#[test]
+fn panel_digits_zoom_one_panel_and_restore_hidden_panels_and_tabs() {
+    use difflens_ui::layout::Region::*;
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    settings.graph_visible = false;
+    settings.dock_split = Some(false);
+    #[cfg(unix)]
+    {
+        settings.terminal_shell = Some("/bin/sh".into());
+    }
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0);
+    let original = h.app.workspace.shown_regions();
+    let sizes = h.app.workspace.settings.sizes;
+    for (key, panel) in "12345"
+        .chars()
+        .zip([Sidebar, List, Viewer, Graph, Terminal])
+    {
+        h.zoom_panel(key);
+        assert_eq!(h.app.workspace.shown_regions(), [panel]);
+        assert_eq!(h.app.workspace.keyboard_region(), Some(panel));
+        assert!(!h.app.workspace.settings.graph_visible);
+        assert!(!h.app.workspace.settings.terminal_visible);
+        h.zoom_panel(key);
+        assert_eq!(h.app.workspace.shown_regions(), original);
+        assert_eq!(h.app.workspace.settings.sizes, sizes);
+        assert!(!h.app.workspace.files_tab);
+    }
+    let session = h.app.workspace.shown_terminal().unwrap();
+    h.ctx.input.command = true;
+    h.key(Shortcut::command('5'));
+    h.ctx.input.command = false;
+    h.step();
+    h.until(|a| a.terminal_has_focus());
+    assert_eq!(h.app.workspace.shown_terminal(), Some(session));
+    let original = h.app.workspace.shown_regions();
+    h.zoom_panel('4');
+    assert_eq!(h.app.workspace.shown_regions(), [Graph]);
+    h.zoom_panel('4');
+    assert_eq!(h.app.workspace.shown_regions(), original);
+    assert!(h.app.workspace.terminal_has_focus());
+    h.app.workspace.terminals.terminate_all();
+}
+
+#[test]
+fn project_switch_keeps_zoom_and_restores_the_destination_layout() {
+    use difflens_ui::layout::Region::*;
+    let first = fixture();
+    let second = fixture();
+    let mut settings = Settings::default();
+    settings.projects.extend([
+        first.path().canonicalize().unwrap(),
+        second.path().canonicalize().unwrap(),
+    ]);
+    settings.graph_visible = false;
+    #[cfg(unix)]
+    {
+        settings.terminal_shell = Some("/bin/sh".into());
+    }
+    let mut h = Harness::new(settings);
+    h.until(|a| {
+        a.viewer.hunk_count() > 0 && a.projects.iter().all(|p| !p.changed_files().is_empty())
+    });
+    let first_id = h.app.workspace.selected.unwrap();
+    let second_id = h.app.workspace.projects[1].id;
+    let original = h.app.workspace.shown_regions();
+    let sizes = h.app.workspace.settings.sizes;
+    for (key, panel) in "12345"
+        .chars()
+        .zip([Sidebar, List, Viewer, Graph, Terminal])
+    {
+        h.zoom_panel(key);
+        assert_eq!(h.app.workspace.shown_regions(), [panel]);
+        let shell = h.app.workspace.shown_terminal();
+        h.app.workspace.select_project_offset(1);
+        h.step();
+        assert_eq!(h.app.workspace.selected, Some(second_id));
+        assert_eq!(h.app.workspace.shown_regions(), [panel]);
+        assert_eq!(h.app.workspace.keyboard_region(), Some(panel));
+        if panel == Terminal {
+            assert!(h.app.workspace.shown_terminal().is_some());
+            assert_ne!(h.app.workspace.shown_terminal(), shell);
+            assert!(!h.app.workspace.settings.terminal_visible);
+        }
+        h.zoom_panel(key);
+        assert_eq!(h.app.workspace.shown_regions(), original);
+        assert_eq!(h.app.workspace.settings.sizes, sizes);
+        h.zoom_panel(key);
+        h.click(47., 19.);
+        h.step();
+        let row = difflens_ui::ui::Id::new("project-row").with(first_id);
+        let y = (60..240)
+            .find(|&y| h.app.state.hit_at(Point::new(100., y as f32)) == Some(row))
+            .expect("first project in the project picker");
+        h.click(100., y as f32 + 8.);
+        h.step();
+        assert_eq!(h.app.workspace.selected, Some(first_id));
+        assert_eq!(h.app.workspace.shown_regions(), [panel]);
+        assert_eq!(h.app.workspace.keyboard_region(), Some(panel));
+        assert_eq!(h.app.workspace.shown_terminal(), shell);
+        h.zoom_panel(key);
+        assert_eq!(h.app.workspace.shown_regions(), original);
+    }
+    h.app.workspace.terminals.terminate_all();
+}
+
+#[test]
+fn zoom_survives_a_clean_project_and_ends_when_the_last_project_closes() {
+    use difflens_ui::layout::Region::*;
+    let first = fixture();
+    let second = fixture();
+    fs::write(
+        second.path().join("lib.rs"),
+        "pub fn hello() {\n    println!(\"hello\");\n}\n",
+    )
+    .unwrap();
+    let mut settings = Settings::default();
+    settings.projects.extend([
+        first.path().canonicalize().unwrap(),
+        second.path().canonicalize().unwrap(),
+    ]);
+    #[cfg(unix)]
+    {
+        settings.terminal_shell = Some("/bin/sh".into());
+    }
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0);
+    let a = h.app.workspace.selected.unwrap();
+    let b = h.app.workspace.projects[1].id;
+    h.app.workspace.focus_terminal();
+    h.until(|a| a.terminal_has_focus());
+    let shell = h.app.workspace.shown_terminal();
+    h.zoom_panel('2');
+    h.app.workspace.select(b);
+    h.step();
+    assert_eq!(h.app.workspace.shown_regions(), [List]);
+    h.zoom_panel('2');
+    assert!(!h.app.workspace.list_visible);
+    assert!(!h.app.workspace.terminals.visible);
+    h.zoom_panel('5');
+    h.app.workspace.select(a);
+    h.step();
+    assert_eq!(h.app.workspace.shown_regions(), [Terminal]);
+    assert_eq!(h.app.workspace.shown_terminal(), shell);
+    h.zoom_panel('5');
+    assert!(h.app.workspace.terminals.visible);
+    h.zoom_panel('4');
+    h.app.workspace.remove_project(b);
+    h.app.workspace.remove_project(a);
+    h.step();
+    assert_eq!(h.app.workspace.maximized_panel(), None);
+    assert!(h.app.workspace.shown_regions().contains(&Viewer));
+}
+
+#[test]
+fn standalone_files_header_merges_back_into_the_files_tab() {
+    use difflens_ui::{layout::Preset, ui::Id};
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    settings.layout = Preset::Columns;
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0);
+    h.snapshot("files-header");
+    let files = h.header_x(Id::new("tab").with("Files"));
+    let filter = h.header_x(Id::new("tree-filter"));
+    let locate = h.header_x(Id::new("tree-locate"));
+    let merge = h.header_x(Id::new("combine-navigation"));
+    assert!(files < filter && filter < locate && locate < merge);
+    assert!(
+        !(78..150).any(
+            |y| h.app.state.hit_at(Point::new(35., y as f32)) == Some(Id::new("tree-path-bar"))
+        )
+    );
+    h.click(merge, 58.);
+    h.step();
+    assert!(h.app.workspace.combined_sidebar && h.app.workspace.files_tab);
+    assert_eq!(h.app.workspace.settings.layout, Preset::Combined);
+    let split = h.header_x(Id::new("separate-navigation"));
+    assert!(h.header_x(Id::new("tree-locate")) < split);
+    h.target = Offscreen::new(760., 540., 1.).unwrap();
+    h.step();
+    h.step();
+    h.snapshot("files-narrow");
+    let filter = h.header_x(Id::new("tree-search"));
+    let more = h.header_x(Id::new("tree-options"));
+    let split = h.header_x(Id::new("separate-navigation"));
+    assert!(filter < more && more < split);
+    h.click(filter, 58.);
+    h.ctx.input.text.push_str("lib");
+    h.step();
+    assert_eq!(
+        h.app.workspace.current_project().unwrap().tree_filter.text,
+        "lib"
+    );
+    h.click(split, 58.);
+    h.step();
+    assert_eq!(h.app.workspace.settings.layout, Preset::Columns);
+}
+
+#[test]
+fn panel_double_clicks_work_in_both_layouts_and_the_status_bar() {
+    use difflens_ui::layout::{Preset, Region::*};
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    #[cfg(unix)]
+    {
+        settings.terminal_shell = Some("/bin/sh".into());
+    }
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0 && !a.git_graph.rows.is_empty());
+    let double = |h: &mut Harness, x, y| {
+        h.click(x, y);
+        h.click(x, y);
+        h.step();
+    };
+    for preset in [Preset::Combined, Preset::Columns] {
+        h.app.workspace.set_layout(preset);
+        h.step();
+        h.step();
+        let original = h.app.workspace.shown_regions();
+        let changes_x = if preset == Preset::Columns { 331. } else { 88. };
+        for (panel, x, y) in [
+            (Sidebar, 28., 58.),
+            (List, changes_x, 58.),
+            (Graph, 1076., 725.),
+            (Terminal, 1162., 725.),
+        ] {
+            double(&mut h, x, y);
+            assert_eq!(h.app.workspace.shown_regions(), [panel]);
+            assert!(h.app.workspace.panel_active(panel));
+            let restore_x = if panel == List && preset == Preset::Columns {
+                33.
+            } else {
+                x
+            };
+            double(&mut h, restore_x, y);
+            assert_eq!(h.app.workspace.shown_regions(), original);
+            assert_eq!(h.app.workspace.settings.layout, preset);
+            assert!(!h.app.workspace.files_tab);
+        }
+    }
+    h.app.workspace.terminals.terminate_all();
+}
+
+#[test]
+fn single_panel_keys_reveal_other_panels_from_zoom_and_follow_rebindings() {
+    use difflens_ui::layout::Region::*;
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    settings.graph_visible = false;
+    settings
+        .shortcuts
+        .push(("view.log".into(), "Ctrl+9".into()));
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0);
+    h.ctx.input.command = true;
+    h.key(Shortcut::command('1'));
+    h.key(Shortcut::command('1'));
+    assert_eq!(h.app.workspace.shown_regions(), [Sidebar]);
+    h.ctx.input.command = false;
+    h.key(Shortcut::command('9'));
+    h.until(|a| a.panel_active(Graph));
+    h.ctx.input.command = true;
+    h.key(Shortcut::command('9'));
+    h.key(Shortcut::command('9'));
+    assert_eq!(h.app.workspace.shown_regions(), [Graph]);
+    h.ctx.input.command = false;
+    h.key(Shortcut::command('2'));
+    h.step();
+    assert!(h.app.workspace.panel_active(List));
+    assert!(h.app.workspace.panel_active(Graph));
+    h.key(Shortcut::command('4'));
+    assert!(h.app.workspace.panel_active(Graph));
+}
+
+#[test]
+fn dock_singles_wait_100ms_and_viewer_path_toggles_zoom() {
+    use difflens_ui::{layout::Region::*, ui::Id};
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    settings.graph_visible = false;
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0);
+    let original = h.app.workspace.shown_regions();
+    let start = Instant::now();
+    h.ctx.input.command = true;
+    h.key(Shortcut::command('4'));
+    assert!(!h.app.workspace.panel_active(Graph));
+    h.ctx.input.command = false;
+    h.step();
+    assert!(!h.app.workspace.panel_active(Graph));
+    h.until(|a| a.panel_active(Graph));
+    assert!(start.elapsed() >= std::time::Duration::from_millis(100));
+    let start = Instant::now();
+    h.click(1080., 725.);
+    assert!(h.app.workspace.panel_active(Graph));
+    h.until(|a| !a.panel_active(Graph));
+    assert!(start.elapsed() >= std::time::Duration::from_millis(100));
+    assert_eq!(h.app.workspace.shown_regions(), original);
+    for zoom in [Some(Viewer), None] {
+        h.double_click_viewer_title(Id::new("viewer-path"), zoom);
+    }
+    h.app.workspace.close_viewer_file();
+    h.until(|a| a.viewer.request.is_none());
+    for zoom in [Some(Viewer), None] {
+        h.double_click_viewer_title(Id::new("viewer-project"), zoom);
+    }
+    assert_eq!(h.app.workspace.shown_regions(), original);
+}
+
+#[test]
+fn explicit_columns_survive_hiding_both_navigation_panels() {
+    use difflens_ui::layout::{Preset, Region::*};
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    settings.layout = Preset::Columns;
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0);
+    for (close, open) in [("21", "21"), ("12", "12"), ("21", "12"), ("12", "21")] {
+        for key in close.chars() {
+            h.key(Shortcut::command(key));
+            h.step();
+        }
+        assert!(!h.app.workspace.sidebar_visible && !h.app.workspace.list_visible);
+        for key in open.chars() {
+            h.key(Shortcut::command(key));
+            h.step();
+        }
+        assert_eq!(h.app.workspace.settings.layout, Preset::Columns);
+        assert!(!h.app.workspace.combined_sidebar);
+        assert!(h.app.workspace.panel_active(Sidebar) && h.app.workspace.panel_active(List));
+    }
+}
+
+#[test]
+fn file_toolbar_spacing_search_and_recursive_expand() {
+    use difflens_ui::ui::Id;
+    let repo = fixture();
+    for path in ["src/nested/a.rs", "src/b.rs", "docs/sub/file.md"] {
+        let file = repo.path().join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "content").unwrap();
+    }
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    settings.show_ignored_files = true;
+    settings.follow_file = true;
+    settings.combined_width = Some(360.);
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0);
+    h.click(28., 58.);
+    h.until(|a| a.current_project().unwrap().tree_index().is_some());
+    let mut end = 0;
+    for id in [
+        "tree-filter",
+        "tree-ignored",
+        "tree-locate",
+        "tree-collapse",
+        "separate-navigation",
+    ] {
+        let matches = |&x: &i32| h.app.state.hit_at(Point::new(x as f32, 58.)) == Some(Id::new(id));
+        let start = (0..400).find(matches).unwrap();
+        assert!(start - end >= 5, "missing gap before {id}");
+        end = (0..400).rfind(matches).unwrap();
+    }
+    h.snapshot("files-spaced");
+    let x = h.header_x(Id::new("tree-collapse"));
+    for expand in [true, false, true] {
+        h.click(x, 58.);
+        h.step();
+        let rows = h.app.workspace.current_project().unwrap().tree_rows();
+        assert_eq!(rows.iter().any(|r| r.path == "src/nested/a.rs"), expand);
+        assert_eq!(rows.iter().any(|r| r.path == "docs/sub/file.md"), expand);
+    }
+    h.app.workspace.settings.combined_width = Some(284.);
+    h.step();
+    h.snapshot("files-buttons");
+    h.click(h.header_x(Id::new("tree-search")), 58.);
+    h.step();
+    assert_eq!(h.app.workspace.focus, Some(Id::new("tree-filter")));
+    h.ctx.input.text.push_str("nested");
+    h.step();
+    h.app.workspace.settings.combined_width = Some(390.);
+    h.step();
+    h.header_x(Id::new("tree-filter"));
+    assert_eq!(
+        h.app.workspace.current_project().unwrap().tree_filter.text,
+        "nested"
+    );
+}
+
+#[test]
+fn double_click_keeps_the_outgoing_dock_visible_until_zoom() {
+    use difflens_ui::{layout::Region::*, ui::Id};
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    #[cfg(unix)]
+    {
+        settings.terminal_shell = Some("/bin/sh".into());
+    }
+    let mut h = Harness::new(settings);
+    h.until(|a| a.viewer.hunk_count() > 0 && !a.git_graph.rows.is_empty());
+    let search = Point::new(500., 530.);
+    assert_eq!(h.app.state.hit_at(search), Some(Id::new("graph-search")));
+    h.click(1076., 725.);
+    assert!(h.app.workspace.panel_active(Graph));
+    h.step();
+    assert_eq!(h.app.state.hit_at(search), Some(Id::new("graph-search")));
+    h.click(1076., 725.);
+    h.step();
+    assert_eq!(h.app.workspace.shown_regions(), [Graph]);
+    h.key(Shortcut::command('5'));
+    assert_eq!(h.app.workspace.shown_regions(), [Graph]);
+    assert!(h.app.workspace.shown_terminal().is_none());
+    h.until(|a| a.terminal_has_focus() && !a.terminals.pane_rects.is_empty());
+    let pane = h.app.workspace.terminals.pane_rects[0];
+    h.click(1162., 725.);
+    assert!(h.app.workspace.panel_active(Terminal));
+    h.step();
+    assert_eq!(h.app.workspace.terminals.pane_rects.first(), Some(&pane));
+    h.click(1162., 725.);
+    h.step();
+    assert_eq!(h.app.workspace.shown_regions(), [Terminal]);
+    assert_eq!(h.app.workspace.terminals.pane_rects[0].0, pane.0);
+    h.app.workspace.terminals.terminate_all();
+}
+
+#[test]
+fn updates_cannot_be_invoked_or_rebound() {
+    use difflens_ui::app::{
+        commands,
+        search::{QuickItem, QuickOpenMode},
+    };
+    let mut settings = Settings::default();
+    settings
+        .shortcuts
+        .push(("help.updates".into(), "Ctrl+9".into()));
+    let mut h = Harness::new(settings);
+    h.step();
+    assert!(
+        !commands::commands(&h.app.workspace)
+            .iter()
+            .any(|cmd| cmd.id == "help.updates")
+    );
+    h.key(Shortcut::command('9'));
+    h.app.workspace.run_command("help.updates");
+    assert!(h.app.workspace.popup.is_none() && h.app.workspace.toast.is_none());
+    assert!(
+        !h.app
+            .workspace
+            .settings
+            .recent_actions
+            .iter()
+            .any(|id| id == "help.updates")
+    );
+    h.app.workspace.show_quick_open(QuickOpenMode::Actions);
+    h.step();
+    assert!(
+        !h.app.workspace.quick_open.items.iter().any(|item| matches!(
+            item,
+            QuickItem::Action {
+                id: "help.updates",
+                ..
+            }
+        ))
+    );
 }

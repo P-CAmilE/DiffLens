@@ -6,7 +6,7 @@
 //! over its own text layouts, and every other dimension is a fraction of the em, close to STIX Two Math's.
 //! Delimiters, radicals and accents are paths sized to what they hold, so any face with the symbols will do.
 //!
-//! The Mac app has the same engine in Swift (`Sources/Dif/Core/Math*.swift`). Both are checked against
+//! The Mac app has the same engine in Swift (`Math*.swift`). Both are checked against
 //! `Tests/Math/cases.txt`, which says what the parser makes of TeX in a printed tree, never in offsets.
 
 mod layout;

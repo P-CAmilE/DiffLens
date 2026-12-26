@@ -304,7 +304,7 @@ fn folders(base: &Path, depth: usize) -> Vec<PathBuf> {
     out
 }
 
-/// How to open a file at a line with the editor installed in `dir`, if there is one DiffCode knows how to drive.
+/// How to open a file at a line with the editor installed in `dir`, if there is one DiffLens knows how to drive.
 fn editor_in(dir: &Path, windows: bool) -> Option<ExternalEditor> {
     // A JetBrains IDE: its launcher hands `--line` and `--column` to the IDE that is already running.
     let info = dir.join("product-info.json");
@@ -471,13 +471,13 @@ fn run(editor: &ExternalEditor, words: Option<Vec<String>>, dir: &Path, failed: 
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        // Its own process group: Ctrl+C in the terminal DiffCode was started from does not reach the editor.
+        // Its own process group: Ctrl+C in the terminal DiffLens was started from does not reach the editor.
         cmd.process_group(0);
     }
     let mut child = cmd.spawn().map_err(|e| format!("{program}: {e}"))?;
     let mut errors = child.stderr.take();
     std::thread::Builder::new()
-        .name("diffcode-editor".into())
+        .name("difflens-editor".into())
         .spawn(move || {
             // Read what it says to the end, so the pipe never fills, and keep only the last of it.
             let mut tail: Vec<u8> = Vec::new();
@@ -541,7 +541,7 @@ pub fn open_with(program: &Path, file: &Path) -> Result<(), String> {
     let name = program.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let mut child = cmd.spawn().map_err(|e| format!("{name}: {e}"))?;
     // Waited for, so that it leaves no zombie behind when it ends.
-    let _ = std::thread::Builder::new().name("diffcode-open-with".into()).spawn(move || child.wait());
+    let _ = std::thread::Builder::new().name("difflens-open-with".into()).spawn(move || child.wait());
     Ok(())
 }
 

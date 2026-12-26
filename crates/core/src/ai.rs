@@ -1,4 +1,4 @@
-//! An AI tool the user runs on their own machine (#35): `claude -p`, `codex exec -`, `gemini`, `llm`… DiffCode keeps no
+//! An AI tool the user runs on their own machine (#35): `claude -p`, `codex exec -`, `gemini`, `llm`… DiffLens keeps no
 //! keys and talks to no service; it hands the command a prompt on standard input, in the repository, and reads what it
 //! prints. The same command writes commit messages and, in a terminal, reviews commits.
 //!
@@ -35,7 +35,7 @@ pub fn kilobytes(bytes: usize) -> String {
 }
 
 /// Where a commit to review is written for the terminal to hand to the command, under the repository's git directory.
-pub const REVIEW_FILE: &str = "DIFFCODE_REVIEW.md";
+pub const REVIEW_FILE: &str = "DIFFLENS_REVIEW.md";
 
 /// The command lines of the `KNOWN` tools found in the folders of `path`, in the order they are listed.
 pub fn installed(path: &std::ffi::OsStr) -> Vec<String> {
@@ -336,7 +336,7 @@ fn raw_command_line(c: &mut Command, command: &str) {
 }
 
 /// A session of its own: a process group, so that stopping the command stops what it started too, and no controlling
-/// terminal. Started from a terminal, DiffCode has one, and an interactive shell (the login shell asked for its PATH)
+/// terminal. Started from a terminal, DiffLens has one, and an interactive shell (the login shell asked for its PATH)
 /// or a tool that sets the terminal up would be stopped by SIGTTOU in a background group, and wait there.
 #[cfg(unix)]
 fn own_group(c: &mut Command) {
@@ -450,8 +450,8 @@ pub fn login_path(distro: Option<&str>) -> Option<String> {
     found
 }
 
-const PATH_BEGIN: &str = "__DIFFCODE_PATH_BEGIN__";
-const PATH_END: &str = "__DIFFCODE_PATH_END__";
+const PATH_BEGIN: &str = "__DIFFLENS_PATH_BEGIN__";
+const PATH_END: &str = "__DIFFLENS_PATH_END__";
 
 fn read_login_path(distro: Option<&str>) -> Option<String> {
     if cfg!(windows) && distro.is_none() {
@@ -459,7 +459,7 @@ fn read_login_path(distro: Option<&str>) -> Option<String> {
     }
     // Into a file rather than a pipe: a program a startup file leaves running in the background would hold a pipe
     // open, and reading it would never end.
-    let file = std::env::temp_dir().join(format!("diffcode-shell-path-{}-{}", std::process::id(), distro.unwrap_or("local")));
+    let file = std::env::temp_dir().join(format!("difflens-shell-path-{}-{}", std::process::id(), distro.unwrap_or("local")));
     let output = std::fs::File::create(&file).ok()?;
     let probe = format!("echo {PATH_BEGIN}; printenv PATH; echo {PATH_END}");
     let mut c = match distro {
@@ -477,7 +477,7 @@ fn read_login_path(distro: Option<&str>) -> Option<String> {
         }
     };
     // A startup file that asks something (an update prompt) reads end of file instead of waiting for an answer.
-    c.env("DIFFCODE_RESOLVING_ENVIRONMENT", "1").stdin(Stdio::null()).stdout(output).stderr(Stdio::null());
+    c.env("DIFFLENS_RESOLVING_ENVIRONMENT", "1").stdin(Stdio::null()).stdout(output).stderr(Stdio::null());
     own_group(&mut c);
     git::hide_console(&mut c);
     let mut child = c.spawn().ok()?;
@@ -602,13 +602,13 @@ mod tests {
         assert_eq!(name_of("/opt/bin/codex exec -"), "codex");
         assert_eq!(name_of(r#""C:\Users\me\AppData\Roaming\npm\claude.CMD" -p"#), "claude");
         assert_eq!(
-            review_line_sh("llm # note", "/home/me/app/.git/DIFFCODE_REVIEW.md", Some("/usr/bin:/home/me/.nvm/bin"), "Reviewing 1a2b3c4 with llm…"),
-            "printf '\\033[2m%s\\033[0m\\n\\n' 'Reviewing 1a2b3c4 with llm…'; PATH=/usr/bin:/home/me/.nvm/bin; export PATH; trap : INT; eval 'llm # note' < /home/me/app/.git/DIFFCODE_REVIEW.md; \
+            review_line_sh("llm # note", "/home/me/app/.git/DIFFLENS_REVIEW.md", Some("/usr/bin:/home/me/.nvm/bin"), "Reviewing 1a2b3c4 with llm…"),
+            "printf '\\033[2m%s\\033[0m\\n\\n' 'Reviewing 1a2b3c4 with llm…'; PATH=/usr/bin:/home/me/.nvm/bin; export PATH; trap : INT; eval 'llm # note' < /home/me/app/.git/DIFFLENS_REVIEW.md; \
              trap - INT; s=$(getent passwd \"$(id -un)\" 2>/dev/null | cut -d: -f7); s=${s:-${SHELL:-/bin/sh}}; exec \"$s\" -l"
         );
         assert_eq!(
-            review_line_cmd("claude -p ", r"C:\r\.git\DIFFCODE_REVIEW.md", Some(r#""C:\pwsh.exe" -NoLogo"#), "Reviewing 1a2b3c4 with claude…"),
-            "\"echo \x1b[2mReviewing 1a2b3c4 with claude…\x1b[0m& echo.& claude -p < \"C:\\r\\.git\\DIFFCODE_REVIEW.md\" & \"C:\\pwsh.exe\" -NoLogo\""
+            review_line_cmd("claude -p ", r"C:\r\.git\DIFFLENS_REVIEW.md", Some(r#""C:\pwsh.exe" -NoLogo"#), "Reviewing 1a2b3c4 with claude…"),
+            "\"echo \x1b[2mReviewing 1a2b3c4 with claude…\x1b[0m& echo.& claude -p < \"C:\\r\\.git\\DIFFLENS_REVIEW.md\" & \"C:\\pwsh.exe\" -NoLogo\""
         );
         assert!(review_line_cmd("x", "f", None, "a & \"b\" (c)").starts_with("\"echo \x1b[2ma ^& b ^(c^)\x1b[0m&"));
     }
@@ -651,8 +651,8 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        match run("dif-no-such-tool-xyz -p", b"", &dir, &token) {
-            Err(RunError::Failed { message, .. }) => assert!(message.contains("dif-no-such-tool-xyz")),
+        match run("difflens-no-such-tool-xyz -p", b"", &dir, &token) {
+            Err(RunError::Failed { message, .. }) => assert!(message.contains("difflens-no-such-tool-xyz")),
             other => panic!("{other:?}"),
         }
     }
@@ -670,7 +670,7 @@ mod tests {
         // A pipeline: the shell stays, and the sleep under it must go too.
         assert_eq!(run("sleep 20 | cat", b"", &std::env::temp_dir(), &token), Err(RunError::Cancelled));
         assert!(started.elapsed() < Duration::from_secs(5));
-        // Without the terminal DiffCode may have been started from: a background group there would be stopped.
+        // Without the terminal DiffLens may have been started from: a background group there would be stopped.
         let alone = run("(exec 3</dev/tty) 2>/dev/null && echo terminal || echo none", b"", &std::env::temp_dir(), &CancelToken::new());
         assert_eq!(alone.as_deref(), Ok("none\n"));
     }
@@ -690,8 +690,8 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        match run("dif-no-such-tool-xyz -p", b"", &dir, &token) {
-            Err(RunError::Failed { message, .. }) => assert!(message.contains("dif-no-such-tool-xyz"), "{message}"),
+        match run("difflens-no-such-tool-xyz -p", b"", &dir, &token) {
+            Err(RunError::Failed { message, .. }) => assert!(message.contains("difflens-no-such-tool-xyz"), "{message}"),
             other => panic!("{other:?}"),
         }
         let stopper = token.clone();

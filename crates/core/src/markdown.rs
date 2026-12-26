@@ -5,7 +5,7 @@
 //! counts UTF-16 units, which is what its text system uses). A line is a line of the source: like the editors
 //! this follows, a single line break shows as one, so nothing is ever moved between lines.
 //!
-//! This follows `Sources/Dif/Core/Markdown.swift` function by function. Both are checked against
+//! This follows `Markdown.swift` function by function. Both are checked against
 //! `Tests/Markdown/cases.txt`, which names text and never offsets, so the two cannot drift apart.
 
 use std::cmp::Ordering;
@@ -2551,14 +2551,14 @@ mod tests {
     /// The same document as the Mac test `testHeadingsReadAsTextAndTakeGitHubAnchors`.
     #[test]
     fn headings_read_as_text_and_take_github_anchors() {
-        let text = "# Hello **World**\n## Install `dif` [now](https://example.com)\n## Install `dif` [now](https://example.com)\n\
+        let text = "# Hello **World**\n## Install `difflens` [now](https://example.com)\n## Install `difflens` [now](https://example.com)\n\
                     ### 中文  标题！\n# Hello\tWorld<a name=\"x\"></a>[^1]\n## C++ & Rust: 2024_v1\n## Hello World 1\n\n[^1]: A note.";
         let doc = MarkdownDocument::parse(text);
         let titles: Vec<String> = doc.headings.iter().map(|heading| doc.plain_text(heading.text.clone(), text)).collect();
-        assert_eq!(titles, ["Hello World", "Install dif now", "Install dif now", "中文 标题！", "Hello World", "C++ & Rust: 2024_v1", "Hello World 1"]);
+        assert_eq!(titles, ["Hello World", "Install difflens now", "Install difflens now", "中文 标题！", "Hello World", "C++ & Rust: 2024_v1", "Hello World 1"]);
         assert_eq!(
             doc.heading_anchors(text),
-            ["hello-world", "install-dif-now", "install-dif-now-1", "中文-标题", "hello-world-1", "c--rust-2024_v1", "hello-world-1-1"]
+            ["hello-world", "install-difflens-now", "install-difflens-now-1", "中文-标题", "hello-world-1", "c--rust-2024_v1", "hello-world-1-1"]
         );
     }
 }

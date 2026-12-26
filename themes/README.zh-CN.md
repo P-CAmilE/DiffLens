@@ -2,7 +2,7 @@
 
 [English](README.md) · 简体中文
 
-DiffCode 画的每一种颜色都来自主题。内置三套：DiffCode 自己的（`default.json`）、Solarized（`solarized.json`）和 Dracula（`dracula.json`，浅色一侧是 Dracula 官方的浅色版 Alucard），也可以加上你自己的。
+DiffLens 画的每一种颜色都来自主题。内置三套：DiffLens 自己的（`default.json`）、Solarized（`solarized.json`）和 Dracula（`dracula.json`，浅色一侧是 Dracula 官方的浅色版 Alucard），也可以加上你自己的。
 
 在 **设置 ▸ 主题** 中，分别点击浅色模式和深色模式下的预览卡片。例如，浅色可以用 Solarized，深色可以用 Dracula。标有「使用中」的一组决定当前界面配色。**设置 ▸ 通用 ▸ 外观** 设为「跟随系统」后，系统切换外观时会自动使用对应的配色。切换外观和重启应用都会保留两项选择。
 
@@ -14,13 +14,13 @@ DiffCode 画的每一种颜色都来自主题。内置三套：DiffCode 自己�
 2. 用任意文本编辑器打开，改名字，改你想改的颜色。
 3. 选 **导入主题…**，挑这个文件。主题只在文件提供了配色的模式下显示。点击「自定义」区域的卡片即可启用。
 
-导入同名主题时只更新文件提供的模式。分别导入同名的浅色和深色文件，顺序不限，两侧会先按各自的 `base` 补齐颜色，再合并为一个主题。也可以直接改主题文件夹里的副本（同一页面里的 **打开主题文件夹**），切回 DiffCode 时会重新读取。
+导入同名主题时只更新文件提供的模式。分别导入同名的浅色和深色文件，顺序不限，两侧会先按各自的 `base` 补齐颜色，再合并为一个主题。也可以直接改主题文件夹里的副本（同一页面里的 **打开主题文件夹**），切回 DiffLens 时会重新读取。
 
 | | 主题文件夹 |
 |---|---|
-| Mac | `~/Library/Application Support/DiffCode/Themes` |
-| Windows | `%APPDATA%\DiffCode\themes` |
-| Linux | `~/.config/DiffCode/themes`（或 `$XDG_CONFIG_HOME/DiffCode/themes`） |
+| Mac | `~/Library/Application Support/DiffLens/Themes` |
+| Windows | `%APPDATA%\DiffLens\themes` |
+| Linux | `~/.config/DiffLens/themes`（或 `$XDG_CONFIG_HOME/DiffLens/themes`） |
 
 ## 格式
 
@@ -38,10 +38,10 @@ DiffCode 画的每一种颜色都来自主题。内置三套：DiffCode 自己�
 ```
 
 - `name`：设置里显示的名字。不写就用文件名。
-- `base`：`default`、`solarized` 或 `dracula`，文件里没写的颜色从这里取。不写就是 DiffCode 自己的配色。
+- `base`：`default`、`solarized` 或 `dracula`，文件里没写的颜色从这里取。不写就是 DiffLens 自己的配色。
 - `light` 和 `dark`：按键名给出的颜色（见下表）。可以只写一侧：这样它只出现在那一侧的列表里（之前已在另一侧选用的照旧可用，那一侧用 base 的颜色）。
 - 颜色写成 `#RRGGBB`，或带透明度的 `#RRGGBBAA`（`#RGB`、`#RGBA` 也行）。叠在别的颜色上面的，比如高亮、选中、悬停，一般要带点透明度。
-- 可以写注释（`//` 和 `/* */`），末尾可以多一个逗号。DiffCode 不认识的键会被跳过，所以给新版本写的主题在旧版本里也能用。
+- 可以写注释（`//` 和 `/* */`），末尾可以多一个逗号。DiffLens 不认识的键会被跳过，所以给新版本写的主题在旧版本里也能用。
 
 文件有错时，导入会告诉你错在哪（比如“dark”中的“ui.accent”不是颜色，或者 JSON 错误的行号和列号）。
 
@@ -87,6 +87,6 @@ DiffCode 画的每一种颜色都来自主题。内置三套：DiffCode 自己�
 
 ## 内置的文件
 
-这个文件夹里的文件就是内置主题，写法和 **导出当前主题…** 写出来的完全一样。Windows 和 Linux 版在编译时读取它们；Mac 版把它们放在 `Sources/Dif/UI/BuiltinThemeFiles.swift` 里，这个文件由 `Scripts/embed-themes.sh` 从它们生成。改过之后要运行这个脚本，否则测试不通过。
+这个文件夹里的文件就是内置主题，写法和 **导出当前主题…** 写出来的完全一样。Windows 和 Linux 版在编译时读取它们；Mac 版把它们放在 `BuiltinThemeFiles.swift` 里，这个文件由 `Scripts/embed-themes.sh` 从它们生成。改过之后要运行这个脚本，否则测试不通过。
 
 Dracula 的配色依照 [Dracula Theme](https://draculatheme.com) 的规范。

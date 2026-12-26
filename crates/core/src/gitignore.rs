@@ -133,7 +133,7 @@ mod tests {
     use std::process::Command;
 
     fn repo() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("diffcode-ignore-{}", crate::diff::unique_name()));
+        let dir = std::env::temp_dir().join(format!("difflens-ignore-{}", crate::diff::unique_name()));
         std::fs::create_dir_all(&dir).unwrap();
         for args in [
             vec!["init", "-q", "-b", "main"],

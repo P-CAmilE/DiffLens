@@ -1,6 +1,6 @@
 use crate::draw;
 use cpui::{FileDialog, FileDialogOutcome, Ui};
-use diffcode_ui::{
+use difflens_ui::{
     app::{App, PlatformRequest as Request},
     core::lang::l,
     platform::{HttpBytes, PdfDocument, Platform, Thumbnailer, Waker},
@@ -232,7 +232,7 @@ fn picture(url: &str) -> Result<Vec<u8>, String> {
 }
 
 fn icon_png(pixels: u32) -> &'static [u8] {
-    diffcode_ui::paint::png_in_ico(include_bytes!("../assets/icon.ico"), pixels)
+    difflens_ui::paint::png_in_ico(include_bytes!("../assets/icon.ico"), pixels)
         .expect("DiffLens icon must contain PNG frames")
 }
 
@@ -276,7 +276,7 @@ impl Platform for Desktop<'_, '_> {
         &self,
         height: f32,
         font_size: f32,
-    ) -> Option<diffcode_ui::platform::TitleRow> {
+    ) -> Option<difflens_ui::platform::TitleRow> {
         (self.windows_chrome || self.menu_width > 0.0)
             .then(|| crate::menu::title_row(self.ui, height, font_size))
     }
@@ -286,8 +286,8 @@ impl Platform for Desktop<'_, '_> {
     fn is_maximized(&self) -> bool {
         self.ui.window_maximized()
     }
-    fn window_command(&mut self, command: diffcode_ui::platform::WindowCommand) {
-        use diffcode_ui::platform::WindowCommand;
+    fn window_command(&mut self, command: difflens_ui::platform::WindowCommand) {
+        use difflens_ui::platform::WindowCommand;
         match command {
             WindowCommand::Minimize => self.ui.minimize_window(),
             WindowCommand::ToggleMaximize => {
@@ -305,7 +305,7 @@ impl Platform for Desktop<'_, '_> {
     fn request_attention(&mut self) {
         self.ui.request_attention(cpui::Attention::Informational)
     }
-    fn http_post(&self) -> Option<diffcode_ui::ai_api::HttpPost> {
+    fn http_post(&self) -> Option<difflens_ui::ai_api::HttpPost> {
         #[cfg(unix)]
         {
             crate::unix_ai::http_post()
@@ -315,7 +315,7 @@ impl Platform for Desktop<'_, '_> {
             Some(crate::windows_ai::http_post())
         }
     }
-    fn key_store(&self) -> Arc<dyn diffcode_ui::ai_api::KeyStore> {
+    fn key_store(&self) -> Arc<dyn difflens_ui::ai_api::KeyStore> {
         #[cfg(target_os = "macos")]
         {
             Arc::new(crate::macos::Keychain)

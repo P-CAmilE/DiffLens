@@ -151,7 +151,7 @@ pub struct Sides {
 
 /// Commits `whole` as they are on disk and `partial` without the lines left out of them; the working tree is not touched.
 ///
-/// The commit is put together in an index of DiffCode's own, started from HEAD, so whatever is staged stays staged
+/// The commit is put together in an index of DiffLens's own, started from HEAD, so whatever is staged stays staged
 /// and out of it, as with `commit --only`. Afterwards the real index takes what was committed for these paths:
 /// the lines left out of a file show as changed still.
 /// Nothing happens if a partial file changed in a way its picked lines cannot be found in again.
@@ -181,7 +181,7 @@ pub fn commit_partial(
 }
 
 /// What a commit of `whole` and `partial` would bring, as `git diff --stat --patch` prints it: exactly what Commit
-/// would put in (#35), staged nowhere but in an index of DiffCode's own. With `amend`, the whole amended commit.
+/// would put in (#35), staged nowhere but in an index of DiffLens's own. With `amend`, the whole amended commit.
 pub fn pending_diff(whole: &[FileChange], partial: &[PartialFile], amend: bool, root: &Path) -> Result<String> {
     let staged = stage(whole, partial, root)?;
     let base = if staged.unborn {
@@ -199,7 +199,7 @@ pub fn pending_diff(whole: &[FileChange], partial: &[PartialFile], amend: bool, 
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
-/// An index of DiffCode's own, in a folder that goes when this does, holding what a commit would have.
+/// An index of DiffLens's own, in a folder that goes when this does, holding what a commit would have.
 struct StagedIndex {
     scratch: Scratch,
     index_arg: String,

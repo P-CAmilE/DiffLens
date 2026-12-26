@@ -215,13 +215,18 @@ pub fn scroll_area(ui: &mut Ui, id: Id, rect: Rect, content: f32, scroll: &mut S
     scroll.offset != before
 }
 
+/// Reserve the full hit target, including when the thumb is drawn narrower.
+pub(crate) fn scrollbar_gutter(ui: &Ui, rect: Rect, content: f32) -> f32 {
+    if content > rect.h + 0.5 { ui.theme.s(10.0) } else { 0.0 }
+}
+
 /// A thin overlay scrollbar along the right edge of `rect`.
 pub fn vscrollbar(ui: &mut Ui, id: Id, rect: Rect, content: f32, scroll: &mut Scroll) {
-    if content <= rect.h + 0.5 {
+    let width = scrollbar_gutter(ui, rect, content);
+    if width == 0.0 {
         return;
     }
     let t = ui.theme;
-    let width = t.s(10.0);
     let track = Rect::new(rect.right() - width, rect.y, width, rect.h);
     let r = ui.interact_bar(id, track);
     let thumb_h = (rect.h * rect.h / content).max(t.s(24.0)).min(rect.h);

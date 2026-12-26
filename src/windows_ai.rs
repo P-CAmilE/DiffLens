@@ -21,11 +21,11 @@ use windows::Win32::Security::Credentials::{
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
-use diffcode_ui::ai_api::{
+use difflens_ui::ai_api::{
     ANSWER_LIMIT, ANSWER_SECONDS, ApiKey, CONNECT_SECONDS, HttpPost, KeyPlace, KeyStore, PostError,
     PostRequest,
 };
-use diffcode_ui::core::git::CancelToken;
+use difflens_ui::core::git::CancelToken;
 
 // MARK: - The request
 

@@ -12,25 +12,36 @@ fn windows_resources() {
     println!("cargo:rerun-if-changed=assets/icon.ico");
     println!("cargo:rerun-if-changed=assets/DiffLens.manifest");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let version = format!(
+        "{}.{}.{}.0",
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR"),
+        env!("CARGO_PKG_VERSION_PATCH")
+    );
+    let manifest = fs::read_to_string("assets/DiffLens.manifest")
+        .unwrap()
+        .replace("@VERSION@", &version);
     let resource = if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         // Supply the manifest in the .res so link.exe and rust-lld use the same one.
         println!("cargo:rustc-link-arg-bin=difflens=/MANIFEST:NO");
         let res = out.join("difflens.res");
         let ico = fs::read("assets/icon.ico").unwrap();
-        let manifest = fs::read("assets/DiffLens.manifest").unwrap();
-        fs::write(&res, application_resources(&ico, &manifest)).unwrap();
+        fs::write(&res, application_resources(&ico, manifest.as_bytes())).unwrap();
         res
     } else {
         let rc = out.join("difflens.rc");
         let obj = out.join("difflens.o");
+        fs::write(out.join("DiffLens.manifest"), manifest).unwrap();
         fs::write(
             &rc,
-            "1 ICON \"assets/icon.ico\"\n1 24 \"assets/DiffLens.manifest\"\n",
+            "1 ICON \"assets/icon.ico\"\n1 24 \"DiffLens.manifest\"\n",
         )
         .unwrap();
         println!("cargo:rerun-if-env-changed=WINDRES");
         let tool = env::var_os("WINDRES").unwrap_or_else(|| "windres".into());
         let status = Command::new(tool)
+            .arg("-I")
+            .arg(&out)
             .arg(rc)
             .args(["-O", "coff", "-o"])
             .arg(&obj)

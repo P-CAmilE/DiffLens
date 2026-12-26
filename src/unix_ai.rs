@@ -6,11 +6,11 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use diffcode_ui::ai_api::{
+use difflens_ui::ai_api::{
     ANSWER_LIMIT, ANSWER_SECONDS, CONNECT_SECONDS, HttpPost, PostError, PostRequest,
 };
-use diffcode_ui::core::diff::{scratch_directory, unique_name};
-use diffcode_ui::core::git::CancelToken;
+use difflens_ui::core::diff::{scratch_directory, unique_name};
+use difflens_ui::core::git::CancelToken;
 
 // MARK: - The request
 
@@ -175,7 +175,7 @@ fn post(
 mod tests {
     use super::*;
     use crate::mock_service;
-    use diffcode_ui::ai_api::{ApiKey, chat_url};
+    use difflens_ui::ai_api::{ApiKey, chat_url};
 
     #[test]
     fn curl_asks_a_service_and_reads_every_answer() {

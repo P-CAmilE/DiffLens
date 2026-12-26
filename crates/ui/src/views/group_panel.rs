@@ -75,9 +75,8 @@ fn tabs(app: &mut App, ui: &mut Ui, folder: &Path, total: usize, rect: Rect, pre
     let mut x = rect.x + prefix_width;
     if prefix_width == 0.0 {
         x += t.s(8.0);
-        if tab_button(ui, &mut x, rect.center().y, &l("Changes", "变更"), Some(total), &app.shortcut_label("view.changes"), true) {
-            app.focus_list();
-        }
+        let hit = tab_button(ui, &mut x, rect.center().y, &l("Changes", "变更"), Some(total), &app.shortcut_label("view.changes"), true);
+        app.panel_button(ui, &hit, crate::layout::Region::List, App::focus_list);
     }
     let right = change_actions(app, ui, None, rect, x);
     // The group's name, in what room is left.

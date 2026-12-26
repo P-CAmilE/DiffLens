@@ -67,7 +67,7 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
     vs.title_space = Rect::new(end, title.y, (right - end).max(0.0), title.h);
     let status = content.take_bottom(t.s(30.0));
     content = content.inset_xy(inset + 1.0, 0.0);
-    app.tabs_height = if app.uses_tabs() && !app.tools_maximized { project_tabs::height(ui) } else { 0.0 };
+    app.tabs_height = if app.uses_tabs() { project_tabs::height(ui) } else { 0.0 };
     if app.tabs_height > 0.0 {
         project_tabs::tab_bar(app, &mut vs, ui, platform, content.take_top(app.tabs_height));
     }
@@ -80,7 +80,7 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
     }
     let layout = workspace::arrange(app, bounds.w, content, t.s(38.0) + 1.0);
     // Maximized (or on its way there and back), the terminal panel is drawn over everything else, after it.
-    let over = project.is_some() && (app.terminals.maximized || app.terminals.motion.is_some());
+    let over = project.is_some() && app.maximized_panel().is_none() && (app.terminals.maximized || app.terminals.motion.is_some());
     if layout.rect(Region::Terminal).is_none() && !over {
         app.terminals.pane_rects.clear();
         app.terminals.dragging_divider = false;
@@ -92,11 +92,7 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
         let tabs = app.combined_sidebar && matches!(region, Region::Sidebar | Region::List);
         let prefix = if tabs { workspace::tab_width(ui, rect) } else { 0.0 };
         ui.clipped(rect, |ui| match region {
-            Region::Sidebar => {
-                let mut tree = rect;
-                if tabs { tree.take_top(t.s(38.0) + 1.0); }
-                sidebar::sidebar(app, &mut vs, ui, platform, tree);
-            }
+            Region::Sidebar => sidebar::sidebar(app, &mut vs, ui, platform, rect),
             Region::List => match app.group_in_view() {
                 Some(folder) => group_panel::group_panel(app, &mut vs, ui, platform, folder, rect, prefix),
                 None => project_panel::project_panel(app, &mut vs, ui, platform, rect, prefix),
@@ -118,6 +114,7 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
             }
         });
         if tabs { workspace::tabs(app, ui, rect, region, prefix); }
+        if tabs || region == Region::Sidebar { workspace::layout_button(app, ui, rect, tabs); }
         round_corners(ui, rect, background);
     }
 
@@ -239,7 +236,7 @@ fn toast(app: &mut App, ui: &mut Ui) {
     let action_title = toast.action.as_ref().map(|a| a.title.clone());
     let mut fire = false;
     ui.with_layer(layer::DIALOG, |ui| {
-        ui.painter.shadow(rect, h / 2.0, t.s(12.0), Color::BLACK.alpha(0.3));
+        ui.painter.shadow(rect, h / 2.0, t.s(12.0), t.shadow);
         ui.round(rect, h / 2.0, t.elevated);
         ui.painter.stroke_round_rect(rect.inset(0.5), h / 2.0, 1.0, t.hairline);
         ui.label_with(Rect::new(rect.x + pad, rect.y, text_w + 1.0, h), &text, text_font, t.text, Align::Left, Overflow::Ellipsis);

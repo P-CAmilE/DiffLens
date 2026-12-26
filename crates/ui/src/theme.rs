@@ -1,10 +1,10 @@
-//! Colours and metrics, light and dark, in the colour scheme Settings picked: one DiffCode comes with or a theme file
+//! Colours and metrics, light and dark, in the colour scheme Settings picked: one DiffLens comes with or a theme file
 //! the user imported (#26). The colours themselves live in theme files (`theme_file`); this is how the interface
 //! reads them.
 
-use diffcode_core::diff::HunkKind;
-use diffcode_core::git::ChangeKind;
-use diffcode_core::syntax::TokenKind;
+use difflens_core::diff::HunkKind;
+use difflens_core::git::ChangeKind;
+use difflens_core::syntax::TokenKind;
 
 use std::sync::Arc;
 
@@ -213,7 +213,7 @@ impl Theme {
             added: c(Slot::GitAdded),
             removed: c(Slot::GitRemoved),
             warning: c(Slot::Warning),
-            shadow: Color::hexa(0x000000, if dark { 0.45 } else { 0.18 }),
+            shadow: Color::hexa(0x000000, if dark { 0.22 } else { 0.09 }),
             modified: c(Slot::GitModified),
             deleted: c(Slot::GitDeleted),
             renamed: c(Slot::GitRenamed),

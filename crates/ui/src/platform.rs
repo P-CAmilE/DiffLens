@@ -25,21 +25,9 @@ pub enum WindowCommand {
     Close,
 }
 
-/// Fetches a URL's body as text, from any thread (an HTTPS GET through the system's proxy settings).
-pub type HttpGet = Arc<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
-
 /// Fetches a URL's body as bytes (a picture of a Markdown page), from any thread: an HTTP GET through the system's
 /// proxy settings, without cookies, of 25 MB at most.
 pub type HttpBytes = Arc<dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync>;
-
-/// Saves a URL's body to a file, from any thread, telling `progress` the bytes so far and the whole size when the
-/// server says it: an update's package (#67).
-pub type HttpDownload = Arc<dyn Fn(&str, &Path, &dyn Fn(u64, Option<u64>)) -> Result<(), String> + Send + Sync>;
-
-/// Installs an update's package, downloaded and checked, from any thread (#67). `Ok(None)`: installed, and starting
-/// DiffCode again starts the new version (Linux). `Ok(Some((program, arguments)))`: what installs it once DiffCode
-/// has closed, and opens it again (the installer, on Windows).
-pub type UpdateInstall = Arc<dyn Fn(&Path) -> Result<Option<(PathBuf, Vec<String>)>, String> + Send + Sync>;
 
 /// Wakes the interface from another thread: the shell runs a frame soon after, on its own thread.
 pub type Waker = Arc<dyn Fn() + Send + Sync>;
@@ -96,10 +84,10 @@ impl WindowPlace {
     }
 }
 
-/// The files a file dialog offers, as its filter shows them: "DiffCode theme (*.json)".
+/// The files a file dialog offers, as its filter shows them: "DiffLens theme (*.json)".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileKind {
-    /// What they are: "DiffCode theme".
+    /// What they are: "DiffLens theme".
     pub name: String,
     /// Their extension, without the dot: "json".
     pub extension: String,
@@ -122,7 +110,7 @@ pub trait Platform {
     fn open_folder(&mut self, path: &Path) {
         self.reveal(path);
     }
-    /// Opens a folder's repositories in a DiffCode window of their own: DiffCode started again with the folder. That
+    /// Opens a folder's repositories in a DiffLens window of their own: DiffLens started again with the folder. That
     /// one goes back to this window, with a word, when the folder holds no repository (#27).
     fn open_window(&mut self, folder: &Path) {
         if let Ok(exe) = std::env::current_exe() {
@@ -164,20 +152,6 @@ pub trait Platform {
     }
     fn window_command(&mut self, command: WindowCommand) {
         let _ = command;
-    }
-    /// Fetching from the web, for the update check; None where DiffCode does not look for updates itself.
-    fn http_get(&self) -> Option<HttpGet> {
-        None
-    }
-    /// Downloading an update's package; None where DiffCode does not update itself.
-    fn http_download(&self) -> Option<HttpDownload> {
-        None
-    }
-    /// Installing an update DiffCode downloaded; None where this copy cannot install one itself (one not put there by
-    /// DiffCode's installer, or in a folder it cannot write to): Download then saves the package for the user to
-    /// install.
-    fn update_installer(&self) -> Option<UpdateInstall> {
-        None
     }
     /// Fetching pictures from the web, for Markdown pages; None where the system has no way to.
     fn http_bytes(&self) -> Option<HttpBytes> {
@@ -229,7 +203,7 @@ pub trait Program {
     fn save_window_placement(&mut self, placement: WindowPlace) {
         let _ = placement;
     }
-    /// Another DiffCode, started with these folders, handed them to this window: add them as projects (#27).
+    /// Another DiffLens, started with these folders, handed them to this window: add them as projects (#27).
     fn open_folders(&mut self, folders: Vec<PathBuf>) {
         let _ = folders;
     }

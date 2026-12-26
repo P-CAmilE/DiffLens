@@ -13,6 +13,18 @@ pub fn app_command(exe: &Path) -> Command {
     command
 }
 
+/// On Linux a replaced executable may have a " (deleted)" suffix in /proc.
+/// A language restart should launch the copy at the original path.
+pub(super) fn own_program() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    if cfg!(target_os = "linux") {
+        if let Some(path) = exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")) {
+            return Some(PathBuf::from(path));
+        }
+    }
+    Some(exe)
+}
+
 /// What a launch opens.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Launch {
@@ -168,6 +180,11 @@ fn is_within(path: &Path, folder: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restart_uses_the_current_program_path() {
+        assert!(own_program().is_some_and(|p| !p.to_string_lossy().ends_with(" (deleted)")));
+    }
 
     /// A window of a folder holding more repositories than a folder adds lists that many, and says some were left out
     /// (#113).

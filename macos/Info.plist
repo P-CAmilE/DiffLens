@@ -8,7 +8,7 @@
     <key>CFBundleExecutable</key><string>DiffLens</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>DiffLens.icns</string>
-    <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+    <key>CFBundleShortVersionString</key><string>@DISPLAY_VERSION@</string>
     <key>CFBundleVersion</key><string>@VERSION@</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>

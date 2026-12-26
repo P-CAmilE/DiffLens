@@ -2,7 +2,7 @@
 //! Windows refuses them, since their files belong to the distro's user, and is slow over the share; so their git
 //! runs inside the distro, through `wsl.exe`, with the distro's own configuration, hooks and credentials.
 //!
-//! Everything that crosses over is translated here: the folder git runs in, file arguments (DiffCode's scratch files
+//! Everything that crosses over is translated here: the folder git runs in, file arguments (DiffLens's scratch files
 //! under `C:\…` become `/mnt/c/…`), and the paths git prints back (`/home/me/app` becomes the share path again).
 
 use std::path::{Path, PathBuf};
@@ -166,15 +166,15 @@ mod tests {
         assert_eq!(at.windows_path("/"), PathBuf::from(r"\\wsl.localhost\Ubuntu"));
         let dollar = parse(r"\\wsl$\Ubuntu\home").unwrap();
         assert_eq!(dollar.windows_path("/home/me/wt"), PathBuf::from(r"\\wsl$\Ubuntu\home\me\wt"));
-        assert_eq!(at.linux_path(r"C:\Users\me\AppData\Local\Temp\diffcode-1\message").as_deref(), Some("/mnt/c/Users/me/AppData/Local/Temp/diffcode-1/message"));
+        assert_eq!(at.linux_path(r"C:\Users\me\AppData\Local\Temp\difflens-1\message").as_deref(), Some("/mnt/c/Users/me/AppData/Local/Temp/difflens-1/message"));
         assert_eq!(at.linux_path("D:/").as_deref(), Some("/mnt/d"));
         assert_eq!(at.linux_path(r"\\wsl$\ubuntu\tmp\x").as_deref(), Some("/tmp/x"));
         assert_eq!(at.linux_path(r"\\wsl.localhost\Debian\tmp\x"), None);
         assert_eq!(at.linux_path("src/main.rs"), None);
         // A folder of Windows, written as the distro's folder for it: git run there works in /mnt (#112).
-        let scratch = at.reached_from_inside(r"C:\Users\me\AppData\Local\Temp\diffcode-7").unwrap();
-        assert_eq!(scratch, PathBuf::from(r"\\wsl.localhost\Ubuntu\mnt\c\Users\me\AppData\Local\Temp\diffcode-7"));
-        assert_eq!(parse(&scratch.to_string_lossy()).unwrap().linux, "/mnt/c/Users/me/AppData/Local/Temp/diffcode-7");
+        let scratch = at.reached_from_inside(r"C:\Users\me\AppData\Local\Temp\difflens-7").unwrap();
+        assert_eq!(scratch, PathBuf::from(r"\\wsl.localhost\Ubuntu\mnt\c\Users\me\AppData\Local\Temp\difflens-7"));
+        assert_eq!(parse(&scratch.to_string_lossy()).unwrap().linux, "/mnt/c/Users/me/AppData/Local/Temp/difflens-7");
         assert_eq!(at.reached_from_inside(r"\\server\share\temp"), None);
     }
 

@@ -29,7 +29,7 @@ pub fn fullscreen() -> Option<bool> {
 }
 
 pub fn memory_mb() -> f64 {
-    // Match DiffCode's TASK_VM_INFO physical footprint, in MiB.
+    // Match DiffLens's TASK_VM_INFO physical footprint, in MiB.
     unsafe { difflens_memory_mb() }
 }
 pub fn font_names() -> Vec<String> {
@@ -60,7 +60,7 @@ pub fn clipboard_files() -> Vec<PathBuf> {
     files
 }
 
-use diffcode_ui::{
+use difflens_ui::{
     ai_api::{ApiKey, KeyPlace, KeyStore},
     core::lang::l,
 };

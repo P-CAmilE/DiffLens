@@ -1,8 +1,8 @@
 //! Against a real WSL distro with git in it (issue #7), so ignored by default. On Windows:
 //!
 //! ```text
-//! set DIFFCODE_WSL_SHARE=\\wsl.localhost\Ubuntu\home\me\scratch
-//! cargo test -p diffcode-core --test wsl_live -- --ignored --nocapture
+//! set DIFFLENS_WSL_SHARE=\\wsl.localhost\Ubuntu\home\me\scratch
+//! cargo test -p difflens-core --test wsl_live -- --ignored --nocapture
 //! ```
 //!
 //! The folder must exist; each test makes its own repository in it and removes it afterwards.
@@ -13,13 +13,13 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use diffcode_core::commit::{self, ChangeLine, PartialFile};
-use diffcode_core::diff::{self, Hunk};
-use diffcode_core::git::{self, ChangeKind};
-use diffcode_core::{remote, watcher};
+use difflens_core::commit::{self, ChangeLine, PartialFile};
+use difflens_core::diff::{self, Hunk};
+use difflens_core::git::{self, ChangeKind};
+use difflens_core::{remote, watcher};
 
 fn share() -> PathBuf {
-    PathBuf::from(std::env::var("DIFFCODE_WSL_SHARE").expect("set DIFFCODE_WSL_SHARE to a folder inside a distro"))
+    PathBuf::from(std::env::var("DIFFLENS_WSL_SHARE").expect("set DIFFLENS_WSL_SHARE to a folder inside a distro"))
 }
 
 /// A new, empty folder on the share, removed again when dropped.
@@ -80,7 +80,7 @@ fn a_repository_in_a_distro_works_through_wsl() {
     let main = change(&status, "src/main.rs").clone();
     assert_eq!((main.kind, main.additions, main.deletions), (ChangeKind::Modified, Some(2), Some(1)));
 
-    // Part of it committed: DiffCode's own index goes to git as GIT_INDEX_FILE, translated by WSLENV.
+    // Part of it committed: DiffLens's own index goes to git as GIT_INDEX_FILE, translated by WSLENV.
     let excluded = HashSet::from([ChangeLine { removed: false, line: 3, text: "four".into() }]);
     commit::commit_partial("Part", &[], &[PartialFile { change: main, excluded }], false, &dir).unwrap();
     assert_eq!(git::blob("HEAD", "src/main.rs", &dir).as_deref(), Some("one\n2\nthree\n".as_bytes()));
@@ -102,7 +102,7 @@ fn a_repository_in_a_distro_works_through_wsl() {
     assert!(linked_git.join("HEAD").is_file(), "{linked_git:?}");
 }
 
-/// The texts DiffCode shows from a repository inside a distro are compared by Git for Windows when there is one, and by
+/// The texts DiffLens shows from a repository inside a distro are compared by Git for Windows when there is one, and by
 /// the distro's own git when there is none (#112). Run it both ways: as it is, and with Git for Windows out of sight
 /// (a PATH without it, and ProgramFiles, ProgramW6432, ProgramFiles(x86) and LOCALAPPDATA naming an empty folder).
 #[test]

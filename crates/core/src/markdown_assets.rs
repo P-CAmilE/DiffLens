@@ -2,7 +2,7 @@
 //! it is; any other is put in `assets/` beside the Markdown file, under a name no file there has yet, and linked
 //! there.
 //!
-//! The Mac version is `Sources/Dif/Core/MarkdownAssets.swift`.
+//! The Mac version is `MarkdownAssets.swift`.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -157,14 +157,14 @@ mod tests {
     /// The same as the Mac test `testPicturesArePlacedBesideTheDocument`, the pasted picture's name aside.
     #[test]
     fn pictures_are_placed_beside_the_document() {
-        let root = std::env::temp_dir().join(format!("diffcode-assets-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("difflens-assets-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let docs = root.join("docs");
         std::fs::create_dir_all(docs.join("assets")).unwrap();
         std::fs::create_dir_all(root.join("img")).unwrap();
         let inside = root.join("img/logo.png");
         std::fs::write(&inside, b"logo").unwrap();
-        let outside = std::env::temp_dir().join(format!("diffcode-outside-{}.png", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("difflens-outside-{}.png", std::process::id()));
         std::fs::write(&outside, b"outside").unwrap();
         let now = 1_765_000_000;
         std::fs::write(docs.join("assets").join(pasted_name(now)), b"taken").unwrap();

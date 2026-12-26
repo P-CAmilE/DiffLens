@@ -1064,7 +1064,7 @@ refs/tags/v1\x1fv1\x1ftagobj\x1fpeeled\x1f\x1f\x1f \x1f50\x1f\x1e";
     /// file by file and without the commits between them.
     #[test]
     fn commits_picked_together_show_what_they_changed_between_them() {
-        let root = std::env::temp_dir().join(format!("diffcode-combined-{}", crate::diff::unique_name()));
+        let root = std::env::temp_dir().join(format!("difflens-combined-{}", crate::diff::unique_name()));
         std::fs::create_dir_all(&root).unwrap();
         let sh = |args: &[&str]| {
             let out = std::process::Command::new("git").args(args).current_dir(&root).output().unwrap();
@@ -1253,7 +1253,7 @@ refs/tags/v1\x1fv1\x1ftagobj\x1fpeeled\x1f\x1f\x1f \x1f50\x1f\x1e";
     /// in the commit before by the diff the viewer shows.
     #[test]
     fn blame_follows_the_file_back_through_its_rename() {
-        let root = std::env::temp_dir().join(format!("diffcode-annotation-menu-{}", crate::diff::unique_name()));
+        let root = std::env::temp_dir().join(format!("difflens-annotation-menu-{}", crate::diff::unique_name()));
         std::fs::create_dir_all(root.join("old")).unwrap();
         let sh = |args: &[&str]| {
             let out = std::process::Command::new("git").args(args).current_dir(&root).output().unwrap();

@@ -1,4 +1,4 @@
-//! The few things DiffCode does to a working tree: roll changes back, move new files to the Recycle Bin,
+//! The few things DiffLens does to a working tree: roll changes back, move new files to the Recycle Bin,
 //! and take either back. Everything else about the repository is read-only.
 
 use std::collections::HashSet;
@@ -658,7 +658,7 @@ fn move_item(path: &str, destination: &str, root: &Path) -> Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     if path != destination && path.to_lowercase() == destination.to_lowercase() {
-        let aside = join_repo_path(root, &format!("{path}.diffcode-rename-{}", diff::unique_name()));
+        let aside = join_repo_path(root, &format!("{path}.difflens-rename-{}", diff::unique_name()));
         std::fs::rename(&from, &aside)?;
         std::fs::rename(&aside, &to)?;
     } else {

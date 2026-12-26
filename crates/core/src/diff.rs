@@ -991,7 +991,7 @@ pub const IMAGE_EXTENSIONS: &[&str] =
     &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "tif", "heic", "ico", "icns", "pdf"];
 
 static SCRATCH: LazyLock<PathBuf> = LazyLock::new(|| {
-    let dir = std::env::temp_dir().join(format!("diffcode-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("difflens-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     dir
 });
@@ -1407,7 +1407,7 @@ fn compute_hunks_with(
     std::fs::create_dir_all(scratch).ok()?;
     std::fs::write(&pa, old).ok()?;
     std::fs::write(&pb, new).ok()?;
-    // DiffCode shows these files as text. The user's own gitattributes still apply to them: without `--text` a rule
+    // DiffLens shows these files as text. The user's own gitattributes still apply to them: without `--text` a rule
     // such as `*.a binary` (in common templates) has git call them binary, and a textconv driver would compare
     // something else than what is shown.
     let mut args: Vec<String> = [
@@ -1602,10 +1602,10 @@ mod tests {
     /// folder as the distro reaches it (#112); with it, or for other folders, git runs in the scratch folder as before.
     #[test]
     fn without_git_here_a_wsl_repositorys_distro_compares_its_texts() {
-        let scratch = Path::new(r"C:\Users\me\AppData\Local\Temp\diffcode-7");
+        let scratch = Path::new(r"C:\Users\me\AppData\Local\Temp\difflens-7");
         let wsl = || crate::wsl::parse(r"\\wsl.localhost\Ubuntu\home\me\app");
         let folder = scratch_git_folder(scratch, wsl(), false);
-        assert_eq!(folder, PathBuf::from(r"\\wsl.localhost\Ubuntu\mnt\c\Users\me\AppData\Local\Temp\diffcode-7"));
+        assert_eq!(folder, PathBuf::from(r"\\wsl.localhost\Ubuntu\mnt\c\Users\me\AppData\Local\Temp\difflens-7"));
         assert_eq!(scratch_git_folder(scratch, wsl(), true), scratch);
         assert_eq!(scratch_git_folder(scratch, None, false), scratch);
         // A scratch folder the distro cannot reach stays where it is (git then fails, as it would have).

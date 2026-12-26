@@ -20,7 +20,7 @@ mod wsl;
 
 use cpui::{App, AppControl, FontSet, FontSpec, FontStack, Options, Sizing, Ui, Window};
 use cpui_desktop::{Acquired, SingleInstance};
-use diffcode_ui::{
+use difflens_ui::{
     app::{
         App as Workspace,
         launch::{self, Launch},
@@ -214,8 +214,9 @@ impl DiffLens {
         }
         if !menu_active
             && self.workspace.popup.is_none()
-            && self.workspace.viewer_visible
-            && !self.workspace.tools_maximized
+            && self
+                .workspace
+                .panel_active(difflens_ui::layout::Region::Viewer)
             && self.workspace.viewer.request.is_some()
             && !self.workspace.terminals.maximized
             && let Some(pinch) = ui.input().pinch
@@ -224,7 +225,7 @@ impl DiffLens {
                 .viewer
                 .canvas
                 .bounds()
-                .contains(diffcode_ui::geom::Point::new(
+                .contains(difflens_ui::geom::Point::new(
                     pinch.center.0,
                     pinch.center.1,
                 ))
@@ -464,7 +465,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(code)
     }
     if args.iter().any(|a| a == "--version") {
-        println!("DiffLens {}", env!("CARGO_PKG_VERSION"));
+        println!("DiffLens {}", difflens_ui::display_version());
         return Ok(());
     }
     if args.iter().any(|a| a == "--help") {

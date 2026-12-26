@@ -6,7 +6,7 @@
 //! question asked of it and nothing left behind — and that a folder holding several repositories is offered as all
 //! of them there too, since that scan is not Windows-only.
 
-use diffcode_core::ssh::{self, Location, Target};
+use difflens_core::ssh::{self, Location, Target};
 
 fn target() -> Option<Target> {
     let host = std::env::var("DIF_SSH_TEST_LINUX").ok()?;

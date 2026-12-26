@@ -1,7 +1,7 @@
 //! CPUI's menus share command bindings, translations and actions with Find Action.
 use crate::draw::color;
 use cpui::{Shortcut, Theme, Ui};
-use diffcode_ui::{
+use difflens_ui::{
     app::{
         App, Popup,
         commands::{self, Command, Group},
@@ -103,8 +103,7 @@ fn checked(app: &App, c: &Command) -> bool {
         "view.menuBar" => app.settings.menu_bar_visible,
         "view.files" => app.panel_active(Region::Sidebar),
         "view.changes" => app.panel_active(Region::List),
-        "view.viewer" => app.viewer_visible,
-        "view.toolsMaximize" => app.tools_maximized || app.terminals.maximized,
+        "view.viewer" => app.panel_active(Region::Viewer),
         "view.log" => app.panel_active(Region::Graph),
         "view.fold" => app.settings.fold_unchanged,
         "view.wrap" => app.settings.wrap_lines,
@@ -129,7 +128,7 @@ fn menu_font(width: f32, requested: f32) -> f32 {
 
 // CPUI centers single-line menu text on its cap height, then snaps the
 // baseline to physical pixels. Mirror that for the adjacent custom controls.
-pub fn title_row(ui: &Ui<'_>, height: f32, requested: f32) -> diffcode_ui::platform::TitleRow {
+pub fn title_row(ui: &Ui<'_>, height: f32, requested: f32) -> difflens_ui::platform::TitleRow {
     let size = menu_font(ui.window_size().0, requested);
     let menu = Theme::light().compact().with_font_size(size);
     let metrics = ui.font_system().metrics(cpui::Font::ui(size));
@@ -141,7 +140,7 @@ pub fn title_row(ui: &Ui<'_>, height: f32, requested: f32) -> diffcode_ui::platf
     // The menu bar includes a one-pixel rule below its padded row.
     let center_y = (height - 1.0) * 0.5;
     let scale = ui.scale_factor();
-    diffcode_ui::platform::TitleRow {
+    difflens_ui::platform::TitleRow {
         height: menu.control_height_sm,
         center_y,
         font_size: size,
@@ -151,7 +150,7 @@ pub fn title_row(ui: &Ui<'_>, height: f32, requested: f32) -> diffcode_ui::platf
 
 pub fn reserve(width: f32, requested: f32) -> f32 {
     let font = menu_font(width, requested);
-    if diffcode_ui::core::lang::is_chinese() {
+    if difflens_ui::core::lang::is_chinese() {
         140. + 14. * font
     } else {
         148. + 19. * font
@@ -314,7 +313,6 @@ impl State {
                                         c.id,
                                         "nav.find" | "nav.findNext" | "nav.findPrevious"
                                     )
-                                    && (c.id != "help.updates" || app.updates_supported())
                             })
                             .collect();
                         for block in commands.chunk_by(|a, b| submenu(a.id) == submenu(b.id)) {
@@ -338,6 +336,11 @@ impl State {
                                     item(ui, app, c, &mut chosen);
                                 }
                             }
+                        }
+                        if group == Group::Navigate {
+                            ui.menu_item(l("Check for Updates…", "检查更新…"))
+                                .disabled(true)
+                                .clicked();
                         }
                         if group == Group::File {
                             ui.menu_separator();
@@ -413,10 +416,10 @@ fn about_dialog(app: &mut App) {
     app.dismiss_popup(true);
     let message = format!(
         "DiffLens {}\n{}\nGPL-3.0-only · CPUI 0.4 · Apache-2.0",
-        env!("CARGO_PKG_VERSION"),
+        difflens_ui::display_version(),
         l(
-            "Based on DiffCode. Desktop interface built with CPUI.",
-            "基于 DiffCode，桌面界面由 CPUI 构建。"
+            "DiffLens uses CPUI for its desktop interface.",
+            "DiffLens 的桌面界面由 CPUI 构建。"
         )
     );
     app.ask(

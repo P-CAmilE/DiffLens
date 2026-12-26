@@ -1,6 +1,6 @@
 //! Settings → Network proxy (#66): the proxy git on this computer reaches remotes through. HTTP and HTTPS remotes get
 //! it as `http.proxy`; SSH remotes as a ProxyCommand that relays through it: on Windows the `connect` Git for Windows
-//! carries, elsewhere DiffCode itself (`DiffCode --proxy-relay %h %p`, the proxy in DIFFCODE_PROXY_RELAY), since the
+//! carries, elsewhere DiffLens itself (`DiffLens --proxy-relay %h %p`, the proxy in DIFFLENS_PROXY_RELAY), since the
 //! netcats systems have differ (the Mac's takes only HTTP/1.0 replies, some have no proxy option at all). Someone who
 //! already tells git how to run ssh (GIT_SSH, GIT_SSH_COMMAND, core.sshCommand) keeps their own way.
 
@@ -13,8 +13,8 @@ use std::time::Duration;
 
 static PROXY: Mutex<Option<String>> = Mutex::new(None);
 
-/// Where DiffCode relaying an ssh connection finds the proxy: in its environment, which git and ssh pass on.
-pub const RELAY_ENV: &str = "DIFFCODE_PROXY_RELAY";
+/// Where DiffLens relaying an ssh connection finds the proxy: in its environment, which git and ssh pass on.
+pub const RELAY_ENV: &str = "DIFFLENS_PROXY_RELAY";
 
 /// Sets the proxy every later git on this computer uses; None: git's own settings and the environment's, as before.
 pub fn set_proxy(proxy: Option<&str>) {
@@ -134,7 +134,7 @@ fn without_password(proxy: &str) -> String {
 /// A program that relays ssh's connection through a proxy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Relay {
-    /// DiffCode itself: `--proxy-relay %h %p`, reading the proxy from RELAY_ENV.
+    /// DiffLens itself: `--proxy-relay %h %p`, reading the proxy from RELAY_ENV.
     Own(PathBuf),
     /// connect.c, which Git for Windows carries: -S host:port (SOCKS) or -H host:port (HTTP).
     Connect(PathBuf),
@@ -183,26 +183,26 @@ fn own_executable() -> Option<PathBuf> {
     Some(text.strip_suffix(" (deleted)").map(PathBuf::from).unwrap_or(exe))
 }
 
-// MARK: DiffCode as ssh's ProxyCommand
+// MARK: DiffLens as ssh's ProxyCommand
 
-/// `DiffCode --proxy-relay <host> <port>`, ssh's ProxyCommand: connects to host:port through the proxy in RELAY_ENV
+/// `DiffLens --proxy-relay <host> <port>`, ssh's ProxyCommand: connects to host:port through the proxy in RELAY_ENV
 /// and passes bytes between it and stdin/stdout until either side ends. The exit status, when these are the arguments.
 pub fn relay_main(args: &[String]) -> Option<i32> {
     if args.get(1).map(String::as_str) != Some("--proxy-relay") {
         return None;
     }
     let (Some(host), Some(port)) = (args.get(2), args.get(3).and_then(|p| p.parse::<u16>().ok())) else {
-        eprintln!("usage: DiffCode --proxy-relay <host> <port>");
+        eprintln!("usage: DiffLens --proxy-relay <host> <port>");
         return Some(2);
     };
     let Some(proxy) = std::env::var(RELAY_ENV).ok().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) else {
-        eprintln!("DiffCode: no proxy in {RELAY_ENV}");
+        eprintln!("DiffLens: no proxy in {RELAY_ENV}");
         return Some(2);
     };
     let stream = match open(&proxy, host, port) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("DiffCode: could not reach {host}:{port} through the proxy {}: {e}", without_password(&proxy));
+            eprintln!("DiffLens: could not reach {host}:{port} through the proxy {}: {e}", without_password(&proxy));
             return Some(1);
         }
     };
@@ -270,7 +270,7 @@ fn open(proxy: &str, host: &str, port: u16) -> io::Result<TcpStream> {
                         return Err(refused("the proxy did not take the user name and password".into()));
                     }
                 }
-                _ => return Err(refused("the proxy asks for a login DiffCode cannot give".into())),
+                _ => return Err(refused("the proxy asks for a login DiffLens cannot give".into())),
             }
             // The name, not an address: the proxy looks it up, as socks5h:// asks.
             let mut request = vec![5, 1, 0, 3, host.len().min(255) as u8];
@@ -378,14 +378,14 @@ mod tests {
 
     #[test]
     fn ssh_relays_through_the_proxy() {
-        let own = Relay::Own("/Applications/DiffCode.app/Contents/MacOS/DiffCode".into());
+        let own = Relay::Own("/Applications/DiffLens.app/Contents/MacOS/DiffLens".into());
         assert_eq!(
             ssh_command("http://127.0.0.1:7890", &own).unwrap(),
-            "ssh -o \"ProxyCommand='/Applications/DiffCode.app/Contents/MacOS/DiffCode' --proxy-relay %h %p\""
+            "ssh -o \"ProxyCommand='/Applications/DiffLens.app/Contents/MacOS/DiffLens' --proxy-relay %h %p\""
         );
         // A path git's shell, ssh's expansion and ssh's shell would each read something into.
-        let odd = Relay::Own("/opt/a$b/50%/it's/DiffCode".into());
-        assert_eq!(ssh_command("socks5://h:1", &odd).unwrap(), "ssh -o \"ProxyCommand='/opt/a\\$b/50%%/it'\\\\''s/DiffCode' --proxy-relay %h %p\"");
+        let odd = Relay::Own("/opt/a$b/50%/it's/DiffLens".into());
+        assert_eq!(ssh_command("socks5://h:1", &odd).unwrap(), "ssh -o \"ProxyCommand='/opt/a\\$b/50%%/it'\\\\''s/DiffLens' --proxy-relay %h %p\"");
         let connect = Relay::Connect("C:\\Program Files\\Git\\mingw64\\bin\\connect.exe".into());
         assert_eq!(
             ssh_command("socks5://127.0.0.1:1080", &connect).unwrap(),

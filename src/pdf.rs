@@ -4,7 +4,7 @@ use crate::{
     text::Typesetter,
 };
 use cpui_render::Renderer;
-use diffcode_ui::platform::{A4, PdfDocument};
+use difflens_ui::platform::{A4, PdfDocument};
 use std::{
     io::{self, Seek, Write},
     path::Path,

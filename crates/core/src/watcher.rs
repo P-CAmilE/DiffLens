@@ -64,7 +64,7 @@ impl FileWatcher {
         })?;
         watcher.watch(root, RecursiveMode::Recursive)?;
         std::thread::Builder::new()
-            .name("diffcode-watcher".into())
+            .name("difflens-watcher".into())
             .spawn(move || {
                 while let Ok(first) = rx.recv() {
                     let started = Instant::now();

@@ -112,9 +112,9 @@ impl Figure {
             }
             Err(DiagramError::Unsupported(kind)) => {
                 let message = if kind.is_empty() {
-                    l("Not a kind of Mermaid diagram DiffCode draws", "不是 DiffCode 能画的 Mermaid 图").to_string()
+                    l("Not a kind of Mermaid diagram DiffLens draws", "不是 DiffLens 能画的 Mermaid 图").to_string()
                 } else {
-                    format!("{} {kind}", l("DiffCode doesn't draw this kind of Mermaid diagram yet:", "DiffCode 暂不支持这种 Mermaid 图："))
+                    format!("{} {kind}", l("DiffLens doesn't draw this kind of Mermaid diagram yet:", "DiffLens 暂不支持这种 Mermaid 图："))
                 };
                 Self::error(message, source, true, font, mono, width, backend)
             }

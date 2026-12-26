@@ -1,6 +1,5 @@
-//! The project's files as a tree, in the sidebar under the project list. Built to stay readable in a narrow column:
-//! single-child directory chains share a row, indentation tightens as the tree gets deeper, folders are a chevron
-//! and a name with no second icon, and a path bar says where the top row lives.
+//! The project's file tree. Single-child directory chains share a row and
+//! indentation tightens as the tree gets deeper.
 
 use super::components::{self, ListView, ViewState, LIST_PAD};
 use crate::app::edits::can_rollback;
@@ -27,51 +26,36 @@ pub fn file_tree(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut 
     let mut area = rect;
 
     // The filter and its buttons.
-    let top = area.take_top(t.s(38.0));
+    let top = super::workspace::files_header(app, ui, area.take_top(t.s(38.0)));
     ui.hline(area.x, area.y, area.w, t.hairline);
     area.take_top(1.0);
-    let b = t.s(26.0);
-    let collapse = Rect::new(top.right() - t.s(6.0) - b, top.y + t.s(7.0), b, t.s(24.0));
-    let locate = collapse.offset(-(b + t.s(1.0)), 0.0);
-    let ignored = locate.offset(-(b + t.s(1.0)), 0.0);
-    let compact = top.w < t.s(182.0);
-    let end = if compact { collapse.x } else { ignored.x };
-    let field_rect = Rect::new(top.x + t.s(8.0), top.y + t.s(6.0), (end - t.s(12.0) - top.x).max(0.0), t.s(26.0));
-    let showing = app.settings.show_ignored_files;
-    let follow = app.settings.follow_file;
-    let follow_item = || MenuItem::new(l("Always Select Opened File", "始终定位打开的文件"), |app| {
-        app.settings.follow_file = !app.settings.follow_file;
-        app.settings.save();
-    }).checked(follow);
-    if compact {
-        if icon_button(ui, Id::new("tree-options"), collapse, Icon::MoreHorizontal, &l("File Tree Options", "目录选项"), true, false).clicked {
-            app.open_menu(ui.mouse(), vec![
-                MenuItem::new(l("Select Opened File", "定位当前文件"), App::locate_in_tree),
-                follow_item(),
-                MenuItem::new(l("Show Ignored Files", "显示被忽略的文件"), App::toggle_ignored_files).checked(showing),
-                MenuItem::new(l("Collapse All", "全部折叠"), |app| {
-                    if let Some(p) = app.current_project_mut() {
-                        p.tree_expanded.clear();
-                    }
-                }),
-            ]);
-        }
-    } else {
-        if icon_button(ui, Id::new("tree-ignored"), ignored, Icon::Eye, &l("Show Ignored Files", "显示被忽略的文件"), true, showing).clicked {
-            app.toggle_ignored_files();
-        }
-        let r = icon_button(ui, Id::new("tree-locate"), locate, Icon::Target, &l("Select Opened File (Alt+F1)", "定位当前文件 (Alt+F1)"), true, follow);
-        if r.clicked {
-            app.locate_in_tree();
-        }
-        if r.secondary {
-            app.open_menu(ui.mouse(), vec![follow_item()]);
-        }
-    }
+    let filter = Id::new("tree-filter");
     let Some(p) = app.project_mut(id) else { return };
     let was_filtering = !p.tree_filter.text.is_empty();
-    let hint = if field_rect.w < t.s(85.0) { l("Find", "查找") } else { l("Filter files", "筛选文件") };
-    let outcome = components::filter_field(ui, platform, Id::new("tree-filter"), field_rect, &mut p.tree_filter, &hint);
+    // Prefer four evenly spaced buttons to a text field too short to edit.
+    // While typing, give the field the room occupied by the tree actions.
+    let size = t.s(24.0);
+    let gap = t.s(6.0);
+    let step = size + gap;
+    let wide = top.w >= 3.0 * step + t.s(96.0);
+    let searching = ui.has_focus(filter) || was_filtering;
+    let compact = top.w < 4.0 * step + t.s(2.0) || (!wide && searching);
+    let field_only = compact && searching && top.w < step + t.s(78.0);
+    let collapse = Rect::new(top.right() - gap - size, top.y + t.s(7.0), size, size);
+    let locate = collapse.offset(-step, 0.0);
+    let ignored = locate.offset(-step, 0.0);
+    let end = if field_only { top.right() } else if compact { collapse.x } else { ignored.x };
+    let outcome = if wide || searching {
+        let field = Rect::new(top.x + t.s(4.0), top.y + t.s(6.0), (end - gap - top.x - t.s(4.0)).max(0.0), t.s(26.0));
+        let hint = if field.w < t.s(98.0) { l("Find", "查找") } else { l("Filter files", "筛选文件") };
+        components::filter_field(ui, platform, filter, field, &mut p.tree_filter, &hint)
+    } else {
+        let search = Rect::new(end - step, collapse.y, size, size);
+        if icon_button(ui, Id::new("tree-search"), search, Icon::Search, &l("Filter files", "筛选文件"), true, false).clicked {
+            app.focus_request = Some(filter);
+        }
+        FieldOutcome::Ignored
+    };
     if outcome == FieldOutcome::Changed {
         filter_changed(app, id, was_filtering);
     } else if matches!(outcome, FieldOutcome::Submit | FieldOutcome::Cancel) {
@@ -94,14 +78,43 @@ pub fn file_tree(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut 
     let loading = p.is_loading_tree;
     let filtering = !p.tree_filter.text.trim().is_empty();
     let rows = if loaded { p.tree_rows() } else { Vec::new() };
-    // Collapse All, drawn once the rows are known: dimmed where a click would change nothing, every folder shown closed
-    // or the filter's matches showing (they leave out what is open).
-    let any_open = !filtering && rows.iter().any(|r| r.is_directory && r.expanded);
-    if !compact && icon_button(ui, Id::new("tree-collapse"), collapse, Icon::ArrowCollapseAll, &l("Collapse All", "全部折叠"), any_open, false).clicked {
-        if let Some(p) = app.project_mut(id) {
-            p.tree_expanded.clear();
+    let any_open = rows.iter().any(|row| row.is_directory && row.expanded);
+    let can_expand = !filtering && rows.iter().any(|row| row.is_directory);
+    let (expansion_icon, expansion_tip) = if any_open {
+        (Icon::ArrowCollapseAll, l("Collapse All", "全部折叠"))
+    } else {
+        (Icon::ArrowExpandAll, l("Expand All", "全部展开"))
+    };
+    let showing = app.settings.show_ignored_files;
+    let follow = app.settings.follow_file;
+    let follow_item = || MenuItem::new(l("Always Select Opened File", "始终定位打开的文件"), |app| {
+        app.settings.follow_file = !app.settings.follow_file;
+        app.settings.save();
+    }).checked(follow);
+    if compact && !field_only {
+        if icon_button(ui, Id::new("tree-options"), collapse, Icon::MoreHorizontal, &l("File Tree Options", "目录选项"), true, false).clicked {
+            app.open_menu(ui.mouse(), vec![
+                MenuItem::new(l("Select Opened File", "定位当前文件"), App::locate_in_tree),
+                follow_item(),
+                MenuItem::new(l("Show Ignored Files", "显示被忽略的文件"), App::toggle_ignored_files).checked(showing),
+                MenuItem::new(expansion_tip, move |app| set_expansion(app, id, !any_open)).disabled(!can_expand),
+            ]);
         }
-        ui.request_repaint();
+    } else if !compact {
+        if icon_button(ui, Id::new("tree-ignored"), ignored, Icon::Eye, &l("Show Ignored Files", "显示被忽略的文件"), true, showing).clicked {
+            app.toggle_ignored_files();
+        }
+        let r = icon_button(ui, Id::new("tree-locate"), locate, Icon::Target, &l("Select Opened File (Alt+F1)", "定位当前文件 (Alt+F1)"), true, follow);
+        if r.clicked {
+            app.locate_in_tree();
+        }
+        if r.secondary {
+            app.open_menu(ui.mouse(), vec![follow_item()]);
+        }
+        if icon_button(ui, Id::new("tree-collapse"), collapse, expansion_icon, &expansion_tip, can_expand, false).clicked {
+            set_expansion(app, id, !any_open);
+            ui.request_repaint();
+        }
     }
     if !loaded {
         if loading {
@@ -117,19 +130,6 @@ pub fn file_tree(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut 
     }
     let list_key = ids::tree().with(("memory", id));
     let row_h = t.s(ROW_HEIGHT);
-    if !filtering {
-        let bar = area.take_top(t.s(20.0));
-        let top_index = ((vs.list(list_key).scroll.offset - t.s(LIST_PAD)) / row_h).max(0.0) as usize;
-        if let Some(target) = path_bar(ui, bar, &rows, top_index.min(rows.len() - 1), &p.name) {
-            if let Some(p) = app.project_mut(id) {
-                p.tree_selected_id = Some(target);
-                p.tree_reveal = true;
-            }
-            return;
-        }
-    }
-
-    let Some(p) = app.project(id) else { return };
     let deepest = rows.iter().map(|r| r.depth).max().unwrap_or(0).max(1) as f32;
     let indent = t.s(12.0).min((area.w * 0.3 / deepest).floor().max(5.0));
     let selected = p.tree_selected_id.clone();
@@ -277,6 +277,15 @@ fn open(app: &mut App, id: ProjectId, row: &TreeRow) {
     app.open_from_tree(id, &row.path, false);
 }
 
+fn set_expansion(app: &mut App, id: ProjectId, expand: bool) {
+    let Some(p) = app.project_mut(id) else { return };
+    if expand {
+        if let Some(index) = p.tree_index() { p.tree_expanded = index.directory_paths(); }
+    } else {
+        p.tree_expanded.clear();
+    }
+}
+
 fn toggle(app: &mut App, id: ProjectId, row: &TreeRow) {
     if !row.is_directory {
         return;
@@ -396,11 +405,8 @@ fn row_menu(app: &mut App, id: ProjectId, row: &TreeRow) -> Vec<MenuItem> {
     if row.is_directory {
         let r = row.clone();
         items.push(MenuItem::new(if row.expanded { l("Collapse", "折叠") } else { l("Expand", "展开") }, move |app| toggle(app, id, &r)));
-        items.push(MenuItem::new(l("Collapse All", "全部折叠"), move |app| {
-            if let Some(p) = app.project_mut(id) {
-                p.tree_expanded.clear();
-            }
-        }));
+        items.push(MenuItem::new(l("Expand All", "全部展开"), move |app| set_expansion(app, id, true)));
+        items.push(MenuItem::new(l("Collapse All", "全部折叠"), move |app| set_expansion(app, id, false)));
         let history = folder_has_history(app, id, row);
         if history || app.has_terminal() {
             items.push(MenuItem::separator());
@@ -463,27 +469,6 @@ fn row_menu(app: &mut App, id: ProjectId, row: &TreeRow) -> Vec<MenuItem> {
         items.push(app.open_project_in_editor_item(id));
     }
     items
-}
-
-/// One line that names the folder the top of the list is inside, so a thinly indented tree never loses its place.
-/// Returns the row to select when it is clicked.
-fn path_bar(ui: &mut Ui, rect: Rect, rows: &[TreeRow], top: usize, root: &str) -> Option<String> {
-    let t = ui.theme;
-    let enclosing = file_tree::enclosing(rows, top).pop();
-    let r = ui.interact(Id::new("tree-path-bar"), rect);
-    let icon = t.s(11.0);
-    let x = rect.x + t.s(12.0);
-    ui.icon(if enclosing.is_some() { Icon::Folder } else { Icon::Cube }, Rect::new(x, rect.center().y - icon / 2.0, icon, icon), t.text3);
-    let text = enclosing.as_ref().map(|e| e.path.replace('/', " › ")).unwrap_or_else(|| root.to_string());
-    let tr = Rect::new(x + icon + t.s(5.0), rect.y, rect.right() - x - icon - t.s(17.0), rect.h);
-    ui.label_with(tr, &text, t.font_w(10.5, Weight::Medium), t.text3, Align::Left, Overflow::EllipsisMiddle);
-    ui.hline(rect.x, rect.bottom() - 1.0, rect.w, t.hairline.alpha(0.7));
-    let tip = enclosing.as_ref().map(|e| e.path.clone()).unwrap_or_else(|| root.to_string());
-    ui.tooltip(&r, &tip);
-    if r.clicked {
-        return enclosing.map(|e| e.id);
-    }
-    None
 }
 
 #[allow(clippy::too_many_arguments)]

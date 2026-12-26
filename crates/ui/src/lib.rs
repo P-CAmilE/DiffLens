@@ -1,4 +1,4 @@
-//! DiffCode's interface, platform-neutral: a small immediate-mode toolkit (geometry, painter and text traits,
+//! DiffLens's interface, platform-neutral: a small immediate-mode toolkit (geometry, painter and text traits,
 //! input, widgets) and, on top of it, every view and the app state. A shell supplies the window, the painter and
 //! the text backend: Direct2D/DirectWrite on Windows, CoreGraphics/CoreText in the Mac test harness.
 
@@ -29,4 +29,10 @@ pub mod ui;
 pub mod views;
 pub mod widgets;
 
-pub use diffcode_core as core;
+pub use difflens_core as core;
+
+/// Show the patch number only for patch releases.
+pub fn display_version() -> &'static str {
+    let version = env!("CARGO_PKG_VERSION");
+    version.strip_suffix(".0").unwrap_or(version)
+}
