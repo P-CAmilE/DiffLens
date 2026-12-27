@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use super::commit_panel;
 use super::components::{self, ListView, ViewState};
+use crate::theme::radii;
 use crate::app::change_tree::{self, ChangeRow, RowKind};
 use crate::app::edits::{can_delete, can_rollback};
 use crate::app::project::{CompareCounts, Comparison, ProjectId, ProjectTab};
@@ -135,9 +136,9 @@ pub(super) fn tab_button(ui: &mut Ui, x: &mut f32, cy: f32, title: &str, count: 
     let rect = Rect::new(*x, cy - h / 2.0, w, h);
     let r = ui.interact(Id::new("tab").with(title), rect);
     if selected {
-        ui.round(rect, t.s(6.0), t.chip);
+        ui.round(rect, t.radii.row, t.chip);
     } else if r.hovered {
-        ui.round(rect, t.s(6.0), t.hover);
+        ui.round(rect, t.radii.row, t.hover);
     }
     let tx = rect.x + t.s(9.0);
     ui.label_with(Rect::new(tx, rect.y, title_w + 1.0, h), title, font, if selected { t.text } else { t.text2 }, Align::Left, Overflow::Clip);
@@ -162,7 +163,7 @@ pub(super) fn change_selection(ui: &mut Ui, row: Rect, selected: bool) {
     if selected {
         let t = ui.theme;
         let mark = Rect::new(row.x + t.s(6.0), row.y + t.s(4.0), t.s(3.0), row.h - t.s(8.0));
-        ui.round(mark, mark.w / 2.0, t.accent);
+        ui.round(mark, radii::pill(mark.w), t.accent);
     }
 }
 
@@ -302,10 +303,10 @@ pub(super) fn draw_change_row(
                     let dot = Rect::new(x + t.s(1.0), cy - d / 2.0, d, d);
                     match share {
                         IndexShare::All => {
-                            ui.round(dot, d / 2.0, t.added);
+                            ui.round(dot, radii::pill(d), t.added);
                         }
                         IndexShare::Part => {
-                            ui.painter.stroke_round_rect(dot.inset(0.75 * t.scale), d / 2.0, 1.5 * t.scale, t.added);
+                            ui.painter.stroke_round_rect(dot.inset(0.75 * t.scale), radii::pill(d), 1.5 * t.scale, t.added);
                         }
                     }
                     x += d + t.s(1.0) + gap;
@@ -757,7 +758,7 @@ fn banner_button(ui: &mut Ui, id: Id, x: f32, cy: f32, title: &str, prominent: b
         t.text.alpha(if r.hovered && enabled { 0.16 } else { 0.09 })
     };
     let alpha = if enabled { 1.0 } else { 0.45 };
-    ui.round(rect, t.s(6.0), fill.alpha(alpha));
+    ui.round(rect, t.radii.row, fill.alpha(alpha));
     ui.label_with(rect, title, font, (if prominent { t.on_accent } else { t.text }).alpha(alpha), Align::Center, Overflow::Clip);
     ui.tooltip(&r, tip);
     (r.clicked && enabled, w)
@@ -776,7 +777,7 @@ fn sync_bar(app: &mut App, ui: &mut Ui, id: ProjectId, rect: Rect) {
     let (ahead, behind) = (p.status.ahead, p.status.behind);
     let upstream = p.status.upstream.clone().unwrap_or_default();
     let busy = p.activity.is_some();
-    ui.round(rect, t.s(8.0), t.chip);
+    ui.round(rect, t.radii.card, t.chip);
     let cy = rect.center().y;
     let icon = t.s(12.0);
     let mut x = rect.x + t.s(10.0);
@@ -830,8 +831,8 @@ fn operation_banner(app: &mut App, ui: &mut Ui, id: ProjectId, operation: RepoOp
     let Some(p) = app.project(id) else { return };
     let conflicts = p.status.conflict_count();
     let busy = p.activity.is_some();
-    let tint = if conflicts > 0 { Color::hex(0xF0A030) } else { t.added };
-    ui.round(rect, t.s(8.0), tint.alpha(0.13));
+    let tint = if conflicts > 0 { t.warning } else { t.added };
+    ui.round(rect, t.radii.card, tint.alpha(0.13));
     let icon = t.s(13.0);
     let x = rect.x + t.s(10.0);
     ui.icon(if conflicts > 0 { Icon::Warning } else { Icon::CheckmarkCircle }, Rect::new(x, rect.center().y - icon / 2.0, icon, icon), tint);
@@ -890,7 +891,7 @@ fn filter_chip(ui: &mut Ui, id: Id, rect: Rect, icon: Icon, text: &str, tip: &st
     let w = (t.s(8.0) + t.s(11.0) + t.s(5.0) + text_w + t.s(5.0) + t.s(14.0) + t.s(6.0)).min(max_w);
     let chip = Rect::new(x, rect.center().y - h / 2.0, w, h);
     let r = ui.interact(id, chip);
-    ui.round(chip, h / 2.0, t.selection);
+    ui.round(chip, radii::pill(h), t.selection);
     let mut cx = chip.x + t.s(8.0);
     let s = t.s(11.0);
     ui.icon(icon, Rect::new(cx, chip.center().y - s / 2.0, s, s), t.accent);
@@ -900,7 +901,7 @@ fn filter_chip(ui: &mut Ui, id: Id, rect: Rect, icon: Icon, text: &str, tip: &st
     let close = Rect::new(cx, chip.center().y - t.s(8.0), t.s(16.0), t.s(16.0));
     let c = ui.interact(id.with("clear"), close);
     if c.hovered {
-        ui.round(close, t.s(8.0), t.accent.alpha(0.15));
+        ui.round(close, t.radii.card, t.accent.alpha(0.15));
     }
     ui.icon(Icon::Dismiss, close.inset(t.s(3.5)), t.accent);
     ui.tooltip(&c, clear_tip);
@@ -946,7 +947,7 @@ fn count_pills(ui: &mut Ui, key: &str, row: Rect, sides: &(String, String), coun
         let r = ui.interact(Id::new(key).with(i), pill);
         let is_picked = picked == Some(*newer);
         let fill = if is_picked { t.accent } else if r.hovered { t.hover } else { t.window.alpha(0.7) };
-        ui.round(pill, h / 2.0, fill);
+        ui.round(pill, radii::pill(h), fill);
         let color = if is_picked { t.on_accent } else if *n == 0 { t.text3 } else { t.accent };
         ui.label_with(pill.inset_by(t.s(7.0), 0.0, t.s(7.0), 0.0), &texts[i], font, color, Align::Left, Overflow::EllipsisMiddle);
         ui.tooltip(&r, &lf!("{n} commits on {title} that {other} does not have · show them in the Log", "{title} 上有、{other} 上没有的 {n} 个提交 · 在提交历史里查看"));
@@ -961,7 +962,7 @@ fn count_pills(ui: &mut Ui, key: &str, row: Rect, sides: &(String, String), coun
 /// What the Changes tab compares with, over its list; with the commit counts of each side under it (#37).
 fn comparison_banner(app: &mut App, ui: &mut Ui, id: ProjectId, comparison: &Comparison, rect: Rect) {
     let t = ui.theme;
-    ui.round(rect, t.s(8.0), t.selection);
+    ui.round(rect, t.radii.card, t.selection);
     let r = ui.interact(Id::new("compare-banner"), rect);
     let icon = t.s(12.0);
     let x = rect.x + t.s(10.0);
@@ -998,7 +999,7 @@ fn comparison_banner(app: &mut App, ui: &mut Ui, id: ProjectId, comparison: &Com
     }
     let c = ui.interact(Id::new("compare-close"), close);
     if c.hovered {
-        ui.round(close, t.s(4.0), t.hover);
+        ui.round(close, t.radii.tag, t.hover);
     }
     ui.icon(Icon::Dismiss, close.inset(t.s(4.0)), t.text2);
     ui.tooltip(&c, &l("Stop comparing · back to the local changes", "退出比较 · 回到本地变更"));
@@ -1018,7 +1019,7 @@ fn comparison_banner(app: &mut App, ui: &mut Ui, id: ProjectId, comparison: &Com
 fn stash_banner(app: &mut App, ui: &mut Ui, id: ProjectId, entry: &StashEntry, rect: Rect) {
     let t = ui.theme;
     let busy = app.project(id).is_some_and(|p| p.activity.is_some());
-    ui.round(rect, t.s(8.0), t.selection);
+    ui.round(rect, t.radii.card, t.selection);
     let r = ui.interact(Id::new("stash-banner"), rect);
     let icon = t.s(12.0);
     let x = rect.x + t.s(10.0);
@@ -1035,7 +1036,7 @@ fn stash_banner(app: &mut App, ui: &mut Ui, id: ProjectId, entry: &StashEntry, r
     ui.label(Rect::new(tx, rect.y + t.s(22.0), tw, t.s(15.0)), &parts.join(" · "), t.font(10.5), t.text3);
     let c = ui.interact(Id::new("stash-close"), close);
     if c.hovered {
-        ui.round(close, t.s(4.0), t.hover);
+        ui.round(close, t.radii.tag, t.hover);
     }
     ui.icon(Icon::Dismiss, close.inset(t.s(4.0)), t.text2);
     ui.tooltip(&c, &l("Close · back to the local changes", "关闭 · 回到本地变更"));
@@ -1264,7 +1265,7 @@ pub(super) fn history_list(app: &mut App, vs: &mut ViewState, ui: &mut Ui, id: P
         // push sends (#96) has no sides to switch between.
         let pills = app.project(id).and_then(|p| Some((p.comparison_sides()?, p.compare_counts?))).filter(|_| range.heading.is_none());
         let bar = area.take_top(t.s(if pills.is_some() { 62.0 } else { 34.0 })).inset_by(t.s(8.0), t.s(6.0), t.s(8.0), 0.0);
-        ui.round(bar, t.s(8.0), t.selection);
+        ui.round(bar, t.radii.card, t.selection);
         let s = t.s(11.0);
         let x = bar.x + t.s(10.0);
         ui.icon(Icon::ArrowSwap, Rect::new(x, bar.y + t.s(8.0), s, s), t.accent);
@@ -1275,7 +1276,7 @@ pub(super) fn history_list(app: &mut App, vs: &mut ViewState, ui: &mut Ui, id: P
         ui.label_with(Rect::new(tx, bar.y + t.s(4.0), (close.x - t.s(4.0) - tx).max(0.0), t.s(18.0)), &headline, t.font_w(11.5, Weight::Medium), t.accent, Align::Left, Overflow::EllipsisMiddle);
         let c = ui.interact(Id::new("range-close"), close);
         if c.hovered {
-            ui.round(close, t.s(8.0), t.accent.alpha(0.15));
+            ui.round(close, t.radii.card, t.accent.alpha(0.15));
         }
         ui.icon(Icon::Dismiss, close.inset(t.s(3.5)), t.accent);
         ui.tooltip(&c, &l("Back to the whole Log", "回到完整历史"));
@@ -1568,7 +1569,7 @@ fn ref_chip(ui: &mut Ui, x: f32, cy: f32, label: &RefLabel, w: f32) {
     let font = t.font_w(10.0, Weight::Semibold);
     let h = t.s(16.0);
     let rect = Rect::new(x, cy - h / 2.0, w, h);
-    ui.round(rect, t.s(4.0), tint.alpha(0.16));
+    ui.round(rect, t.radii.tag, tint.alpha(0.16));
     let inner = rect.inset_xy(t.s(5.0), 0.0);
     // Shortened, the name keeps the room and the remotes go.
     let name_w = ui.text_width(&label.name, font).ceil();

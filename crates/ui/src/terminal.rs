@@ -1079,7 +1079,7 @@ mod tests {
         assert_eq!((light.background, light.foreground), (0xFDF6E3, 0x657B83));
         assert_eq!((dark.background, dark.foreground), (0x002B36, 0x839496));
         assert_eq!(light.indexed(4), 0x268BD2);
-        assert_eq!(Palette::of(&crate::theme_file::standard().light).background, 0xFFFFFF);
+        assert_eq!(Palette::of(&crate::theme_file::standard().light).background, 0xFDFCFA);
         let dracula = Palette::of(&crate::theme_file::builtin("dracula").unwrap().dark);
         assert_eq!((dracula.background, dracula.ansi[1], dracula.ansi[15]), (0x282A36, 0xFF5555, 0xFFFFFF));
     }

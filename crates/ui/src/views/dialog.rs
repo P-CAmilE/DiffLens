@@ -2,6 +2,7 @@
 //! Enter answers yes, Esc (or a click outside) no.
 
 use super::components::{self, ViewState};
+use crate::theme::radii;
 use crate::app::dialog::DialogStyle;
 use crate::app::{App, MenuItem, PlatformRequest};
 use crate::core::lang::l;
@@ -189,7 +190,7 @@ pub fn dialog(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn
 
         // The icon, the title and the message. A title alone sits level with the icon.
         let g = Rect::new(x, y + if message.is_none() { (header_h - glyph) / 2.0 } else { 0.0 }, glyph, glyph);
-        ui.round(g, glyph / 2.0, tint.alpha(0.15));
+        ui.round(g, radii::pill(glyph), tint.alpha(0.15));
         let gi = t.s(18.0);
         ui.icon(d.icon, Rect::new(g.center().x - gi / 2.0, g.center().y - gi / 2.0, gi, gi), tint);
         let tx = g.right() + t.s(14.0);
@@ -206,7 +207,7 @@ pub fn dialog(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn
         if !d.items.is_empty() {
             y += t.s(16.0);
             let list = Rect::new(x, y, inner_w, shown_rows * item_h);
-            ui.round(list, t.s(9.0), t.chip);
+            ui.round(list, t.radii.list, t.chip);
             let offset = if scrolls {
                 let scroll = vs.scroll(Id::new("dialog-items"));
                 scroll_area(ui, Id::new("dialog-items"), list, d.items.len() as f32 * item_h, scroll);
@@ -236,7 +237,7 @@ pub fn dialog(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn
                         let hit = ui.interact(Id::new("dialog-item-action").with(i).with(k), b);
                         let lit = hit.hovered && action.enabled;
                         if lit {
-                            ui.round(b, t.s(5.0), t.text.alpha(0.1));
+                            ui.round(b, t.radii.control, t.text.alpha(0.1));
                         }
                         let color = match lit {
                             _ if !action.enabled => t.text3.alpha(0.5),
@@ -313,7 +314,7 @@ pub fn dialog(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn
         if !choices.is_empty() {
             y += t.s(14.0);
             let list = Rect::new(x, y, inner_w, choices_h - t.s(14.0));
-            ui.round(list, t.s(9.0), t.chip);
+            ui.round(list, t.radii.list, t.chip);
             for (i, (title, detail, ch)) in choices.iter().enumerate() {
                 let row = Rect::new(x, y, inner_w, *ch);
                 if i > 0 {
@@ -321,17 +322,17 @@ pub fn dialog(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn
                 }
                 let hit = ui.interact(Id::new("dialog-choice").with(i), row);
                 if hit.hovered {
-                    ui.round(row.inset_xy(t.s(3.0), t.s(3.0)), t.s(7.0), t.hover.alpha(0.6));
+                    ui.round(row.inset_xy(t.s(3.0), t.s(3.0)), t.radii.tab, t.hover.alpha(0.6));
                 }
                 let picked = i == d.choice;
                 let rs = t.s(14.0);
                 let radio = Rect::new(row.x + t.s(12.0), row.y + t.s(8.0) + t.s(1.5), rs, rs);
                 if picked {
-                    ui.round(radio, rs / 2.0, t.accent);
+                    ui.round(radio, radii::pill(rs), t.accent);
                     let dot = t.s(5.0);
-                    ui.round(Rect::new(radio.center().x - dot / 2.0, radio.center().y - dot / 2.0, dot, dot), dot / 2.0, t.on_accent);
+                    ui.round(Rect::new(radio.center().x - dot / 2.0, radio.center().y - dot / 2.0, dot, dot), radii::pill(dot), t.on_accent);
                 } else {
-                    ui.painter.stroke_round_rect(radio.inset_xy(0.6, 0.6), rs / 2.0, t.s(1.2), t.text3);
+                    ui.painter.stroke_round_rect(radio.inset_xy(0.6, 0.6), radii::pill(rs), t.s(1.2), t.text3);
                 }
                 let cx = radio.right() + t.s(10.0);
                 let cy = row.y + t.s(8.0);
@@ -395,7 +396,7 @@ pub fn dialog(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn
             let problem = if text.is_empty() { None } else { (input.problem)(&text) };
             blocked |= (input.problem)(&text).is_some();
             let focused = ui.has_focus(id);
-            ui.round(field, t.s(7.0), t.chip);
+            ui.round(field, t.radii.tab, t.chip);
             let border = if problem.is_some() {
                 Some(t.removed.alpha(0.8))
             } else if focused {
@@ -404,7 +405,7 @@ pub fn dialog(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn
                 None
             };
             if let Some(c) = border {
-                ui.painter.stroke_round_rect(field.inset_xy(0.75, 0.75), t.s(7.0), t.s(1.5), c);
+                ui.painter.stroke_round_rect(field.inset_xy(0.75, 0.75), t.radii.tab, t.s(1.5), c);
             }
             let inner = field.inset_xy(t.s(10.0), if input.lines > 1 { t.s(6.0) } else { 0.0 });
             let r = ui.interact(id, inner);
@@ -468,7 +469,7 @@ pub fn dialog(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn
         if let Some(layout) = &output {
             y += t.s(14.0);
             let area = Rect::new(x, y, inner_w, output_h - t.s(14.0));
-            ui.round(area, t.s(9.0), t.chip);
+            ui.round(area, t.radii.list, t.chip);
             let scroll = vs.scroll(Id::new("dialog-output"));
             scroll_area(ui, Id::new("dialog-output"), area, output_content, scroll);
             let offset = scroll.offset;
@@ -567,7 +568,7 @@ fn dialog_button(ui: &mut Ui, id: Id, rect: Rect, title: &str, keys: &str, style
         ButtonStyle::Destructive => Color::hex(0xD9453C).alpha(if hovering { 0.85 } else { 1.0 }),
     };
     let alpha = if enabled { 1.0 } else { 0.45 };
-    ui.round(rect, t.s(8.0), fill.alpha(alpha));
+    ui.round(rect, t.radii.card, fill.alpha(alpha));
     let color = match style {
         ButtonStyle::Plain => t.text,
         ButtonStyle::Primary => t.on_accent,

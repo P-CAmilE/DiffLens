@@ -49,7 +49,7 @@ cargo build --release --locked
 
 发布时只需复制 EXE。程序静态链接 C/C++ 运行库，使用 Windows 自带的系统组件。仓库操作需要 Windows 上可以调用 Git。
 
-应用图标的母版是 `assets/icon.png`。更换母版后，在 macOS 上运行 `./scripts/build-icons.sh` 更新 `assets/icon.ico`，再构建应用。窗口和应用内图标使用 ICO 中的 PNG，Windows 构建会将这组图标嵌入 EXE 的资源表，macOS 打包会从母版生成多尺寸 ICNS。可单独运行 `python3 scripts/check-windows-icon.py target/release/DiffLens-x64.exe` 核对 EXE 里的图标和分段堆清单。
+应用图标的源文件是方形的 `assets/rust-style.png`。更换后，在 macOS 上运行 `./scripts/build-icons.sh` 生成 `assets/icon.png`、`assets/icon.ico` 和留有 Dock 边距的 `assets/icon-macos.png`，再构建应用。窗口和应用内图标使用 ICO 中的 PNG，Windows 构建会将这组图标嵌入 EXE 的资源表，macOS 打包会从 `icon-macos.png` 生成多尺寸 ICNS。可单独运行 `python3 scripts/check-windows-icon.py target/release/DiffLens-x64.exe` 核对 EXE 里的图标和分段堆清单。
 
 ## 功能
 

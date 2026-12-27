@@ -265,6 +265,16 @@ impl DiffLens {
                 )
             );
             let theme = self.workspace.theme(dark);
+            // Offscreen tests can draw the Windows shell on a Mac.
+            #[cfg(all(test, target_os = "macos"))]
+            let theme = if self.windows_chrome {
+                difflens_ui::theme::Theme {
+                    radii: difflens_ui::theme::radii::Radii::new(theme.scale, false),
+                    ..theme
+                }
+            } else {
+                theme
+            };
             self.scene.begin(ui.scale_factor(), w, h);
             let mut view = WorkspaceUi::begin(
                 &mut self.state,

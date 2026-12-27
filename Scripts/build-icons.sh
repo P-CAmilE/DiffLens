@@ -1,9 +1,11 @@
 #!/bin/bash
-# Export the shared app and Windows icon from the 1024 px master on macOS.
+# Export the shared and macOS masters, then package the Windows icon.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+xcrun swift -module-cache-path "$tmp/modules" scripts/icon-master.swift "$tmp/icon.png" "$tmp/icon-macos.png"
+cp "$tmp/icon.png" "$tmp/icon-macos.png" assets/
 sizes=(16 20 24 32 40 48 64 96 128 256)
 for size in "${sizes[@]}"; do
   sips -z "$size" "$size" assets/icon.png --out "$tmp/$size.png" >/dev/null

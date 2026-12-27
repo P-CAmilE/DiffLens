@@ -19,8 +19,8 @@ plutil -lint "$app/Contents/Info.plist"
 iconset="$target_dir/release/DiffLens.iconset"
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do
-  sips -z "$size" "$size" assets/icon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
-  sips -z "$((size*2))" "$((size*2))" assets/icon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+  sips -z "$size" "$size" assets/icon-macos.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+  sips -z "$((size*2))" "$((size*2))" assets/icon-macos.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$iconset" -o "$resources/DiffLens.icns"
 codesign --force --sign - "$app"

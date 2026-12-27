@@ -2,6 +2,9 @@
 //! the user imported (#26). The colours themselves live in theme files (`theme_file`); this is how the interface
 //! reads them.
 
+pub mod radii;
+use radii::Radii;
+
 use difflens_core::diff::HunkKind;
 use difflens_core::git::ChangeKind;
 use difflens_core::syntax::TokenKind;
@@ -130,6 +133,7 @@ pub struct Theme {
     pub terminal_family: Option<Arc<str>>,
     /// Interface font size / 13: lengths written for the default size grow with it.
     pub scale: f32,
+    pub radii: Radii,
     pub code_size: f32,
     pub window: Color,
     pub sidebar: Color,
@@ -173,9 +177,9 @@ impl Theme {
         self.sidebar.lerp(self.border, if self.dark { 0.02 } else { 0.14 })
     }
 
-    /// Panel masks, floating surfaces, and their shadows follow the same scale.
+    /// The clip mask for workspace panels.
     pub fn panel_radius(&self) -> f32 {
-        self.s(5.0)
+        self.radii.panel
     }
 
     /// A prominent scroll bar's thumb: the faint `base` made strong enough to see at a glance, whatever the scheme.
@@ -188,12 +192,14 @@ impl Theme {
     pub fn new(spec: &ThemeSpec, dark: bool, ui_size: f32, code_size: f32) -> Theme {
         let colors = spec.side(dark);
         let c = |slot: Slot| Color::rgba(colors[slot]);
+        let scale = ui_size / BASE_UI_SIZE;
         Theme {
             dark,
             strong_scrollbars: false,
             code_family: None,
             terminal_family: None,
-            scale: ui_size / BASE_UI_SIZE,
+            scale,
+            radii: Radii::new(scale, cfg!(target_os = "macos")),
             code_size,
             window: c(Slot::Window),
             sidebar: c(Slot::Sidebar),
@@ -284,8 +290,8 @@ mod tests {
     #[test]
     fn each_scheme_has_a_light_and_a_dark_side() {
         let theme = |key: &str, dark| Theme::new(builtin(key).unwrap(), dark, 13.0, 13.0);
-        assert_eq!(theme("default", false).window, Color::hex(0xFFFFFF));
-        assert_eq!(theme("default", true).window, Color::hex(0x191C21));
+        assert_eq!(theme("default", false).window, Color::hex(0xFDFCFA));
+        assert_eq!(theme("default", true).window, Color::hex(0x120F0E));
         let (light, dark) = (theme("solarized", false), theme("solarized", true));
         assert_eq!(light.window, Color::hex(0xFDF6E3), "base3");
         assert_eq!(dark.window, Color::hex(0x002B36), "base03");
@@ -305,8 +311,8 @@ mod tests {
         assert_eq!(light.canvas.text, Color::hex(0x657B83), "base00");
         assert_eq!(dark.canvas.text, Color::hex(0x839496), "base0");
         assert_eq!(light.canvas.token(TokenKind::Keyword), Color::hex(0x859900), "keywords are green");
-        assert_eq!(theme("default", false).canvas.removed_mark, Color::hex(0xE5534B));
-        assert_eq!(theme("default", true).on_accent, Color::hex(0x12213D));
+        assert_eq!(theme("default", false).canvas.removed_mark, Color::hex(0xC44A3F));
+        assert_eq!(theme("default", true).on_accent, Color::hex(0x211208));
         // Dracula's light purple takes dark text; Alucard's dark purple light text.
         assert_eq!(theme("dracula", true).on_accent, Color::hex(0x282A36));
         assert_eq!(theme("dracula", false).on_accent, Color::hex(0xFFFBEB));
@@ -317,7 +323,7 @@ mod tests {
         let t = Theme::new(standard(), true, 13.0, 13.0);
         assert_eq!(t.hover, Color::rgba(0xFFFFFF0F));
         assert!((t.canvas.modified.a - 0.2).abs() < 0.002, "{:?}", t.canvas.modified);
-        assert_eq!(t.terminal.selection, (0x2F65CA, 0x8C as f32 / 255.0));
+        assert_eq!(t.terminal.selection, (0xE78A51, 0x4F as f32 / 255.0));
     }
 
     #[test]

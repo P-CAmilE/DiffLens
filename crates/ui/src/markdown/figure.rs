@@ -161,14 +161,14 @@ pub fn draw(ui: &mut Ui, figure: &Figure, rect: Rect, theme: &MdTheme, mono: Fon
         }
         FigureKind::Error { message, source, block: false } => {
             let _ = message;
-            ui.round(rect, 4.0, theme.chip_background);
+            ui.round(rect, ui.theme.radii.code_chip, theme.chip_background);
             let face = mono.size(((rect.h - 4.0) / 1.25).round().max(8.0));
             let layout = ui.text_layout(source, TextStyle::new(face));
             let y = rect.y + ((rect.h - layout.size().h) / 2.0).round();
             ui.painter.text(layout.as_ref(), Point::new(rect.x + 4.0, y), red(theme));
         }
         FigureKind::Error { message, source, block: true } => {
-            ui.round(rect, 6.0, theme.code_background);
+            ui.round(rect, ui.theme.radii.table, theme.code_background);
             ui.painter.push_clip(rect);
             let left = rect.x + ERROR_PADDING;
             let room = Rect::new(left, rect.y + ERROR_PADDING, (rect.w - 2.0 * ERROR_PADDING).max(0.0), ERROR_FONT * 1.5);

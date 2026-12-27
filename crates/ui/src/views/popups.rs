@@ -97,9 +97,9 @@ fn scope_tab(ui: &mut Ui, id: Id, x: f32, cy: f32, title: &str, selected: bool) 
     let r = Rect::new(x, cy - t.s(11.0), w, t.s(22.0));
     let hit = ui.interact(id, r);
     if selected {
-        ui.round(r, t.s(5.0), t.chip);
+        ui.round(r, t.radii.control, t.chip);
     } else if hit.hovered {
-        ui.round(r, t.s(5.0), t.hover);
+        ui.round(r, t.radii.control, t.hover);
     }
     ui.label_with(r, title, font, if selected { t.text } else { t.text2 }, Align::Center, Overflow::Clip);
     (hit.clicked, w)
@@ -255,9 +255,9 @@ fn quick_open(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, room: Rec
                 let row = Rect::new(list.x, list.y + pad + i as f32 * row_h - offset, list.w, row_h);
                 let r = ui.interact(Id::new("quick-row").with(i), row);
                 if i == selected {
-                    ui.round(row.inset_xy(t.s(6.0), 0.0), t.s(7.0), t.selection);
+                    ui.round(row.inset_xy(t.s(6.0), 0.0), t.radii.tab, t.selection);
                 } else if r.hovered {
-                    ui.round(row.inset_xy(t.s(6.0), 0.0), t.s(7.0), t.hover.alpha(0.6));
+                    ui.round(row.inset_xy(t.s(6.0), 0.0), t.radii.tab, t.hover.alpha(0.6));
                 }
                 quick_row(app, ui, item, row.inset_xy(t.s(12.0), 0.0), current);
                 if r.clicked {
@@ -451,7 +451,7 @@ fn find_in_path(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, room: R
     for (i, (label, tip, on)) in options.iter().enumerate() {
         let b = Rect::new(x, cy - t.s(12.0), ow, t.s(24.0));
         let r = ui.interact(Id::new("find-option").with(i), b);
-        ui.round(b, t.s(6.0), if *on { t.selection } else if r.hovered { t.hover.over(t.chip) } else { t.chip });
+        ui.round(b, t.radii.row, if *on { t.selection } else if r.hovered { t.hover.over(t.chip) } else { t.chip });
         ui.label_with(b, label, t.mono(12.0).weight(Weight::Semibold), if *on { t.accent } else { t.text2 }, Align::Center, Overflow::Clip);
         ui.tooltip(&r, tip);
         if r.clicked {
@@ -484,7 +484,7 @@ fn find_in_path(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, room: R
     // The file mask, the scope and the count.
     let bar = Rect::new(rect.x + t.s(16.0), header.bottom(), rect.w - t.s(32.0), t.s(24.0));
     let mask = Rect::new(bar.x, bar.y, t.s(190.0), bar.h);
-    ui.round(mask, t.s(6.0), t.chip);
+    ui.round(mask, t.radii.row, t.chip);
     let mi = t.s(12.0);
     ui.icon(Icon::Document, Rect::new(mask.x + t.s(8.0), mask.center().y - mi / 2.0, mi, mi), t.text3);
     let mask_id = Id::new("find-mask");
@@ -559,9 +559,9 @@ fn find_in_path(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, room: R
             let row = Rect::new(list.x, list.y + pad + i as f32 * row_h - offset, list.w, row_h);
             let r = ui.interact(Id::new("find-row").with(i), row);
             if i == selected {
-                ui.round(row.inset_xy(t.s(6.0), 0.0), t.s(6.0), t.selection);
+                ui.round(row.inset_xy(t.s(6.0), 0.0), t.radii.row, t.selection);
             } else if r.hovered {
-                ui.round(row.inset_xy(t.s(6.0), 0.0), t.s(6.0), t.hover.alpha(0.6));
+                ui.round(row.inset_xy(t.s(6.0), 0.0), t.radii.row, t.hover.alpha(0.6));
             }
             let inner = row.inset_xy(t.s(14.0), 0.0);
             let mut right = inner.right();
@@ -653,7 +653,7 @@ fn snippet(ui: &mut Ui, rect: Rect, text: &str, found: Option<std::ops::Range<us
         let layout = ui.layout(TextRequest { text: std::sync::Arc::from(text.as_str()), style, runs: runs.clone(), bold_ranges: Vec::new() });
         let y = rect.y + ((rect.h - layout.size().h) / 2.0).round();
         for r in layout.range_rects(f.clone()) {
-            ui.round(Rect::new(rect.x + r.x, y + r.y, r.w, r.h), t.s(2.0), Color::hexa(0xE8B339, 0.38));
+            ui.round(Rect::new(rect.x + r.x, y + r.y, r.w, r.h), t.radii.detail, t.canvas.search_match);
         }
         ui.draw_layout(&layout, rect, t.text2, Align::Left);
         return;
@@ -765,9 +765,9 @@ fn outline(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, room: Rect) 
                 let row = Rect::new(list.x, list.y + pad + i as f32 * row_h - offset, list.w, row_h);
                 let r = ui.interact(Id::new("outline-row").with(i), row);
                 if i == o.selected {
-                    ui.round(row.inset_xy(t.s(6.0), 0.0), t.s(7.0), t.selection);
+                    ui.round(row.inset_xy(t.s(6.0), 0.0), t.radii.tab, t.selection);
                 } else if r.hovered {
-                    ui.round(row.inset_xy(t.s(6.0), 0.0), t.s(7.0), t.hover.alpha(0.6));
+                    ui.round(row.inset_xy(t.s(6.0), 0.0), t.radii.tab, t.hover.alpha(0.6));
                 }
                 let indent = if filtered { 0 } else { (entry.level - top).min(5) };
                 let x = row.x + t.s(12.0) + t.s(16.0) * indent as f32;
@@ -999,9 +999,9 @@ fn keymap(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn Pla
                 let hovered = hit.as_ref().is_some_and(|h| h.hovered);
                 let waiting = row.id.is_some() && row.id == recording;
                 if waiting {
-                    ui.round(line, t.s(5.0), t.selection);
+                    ui.round(line, t.radii.control, t.selection);
                 } else if hovered {
-                    ui.round(line, t.s(5.0), t.hover);
+                    ui.round(line, t.radii.control, t.hover);
                 }
                 let cyr = y + row_h / 2.0;
                 let mut right = x + col_w;
@@ -1010,7 +1010,7 @@ fn keymap(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn Pla
                     let f = t.font_w(11.0, Weight::Medium);
                     let w = ui.text_width(&text, f).ceil() + t.s(14.0);
                     let pill = Rect::new(right - w, cyr - t.s(10.0), w, t.s(20.0));
-                    ui.painter.stroke_round_rect(pill.inset(0.5), t.s(4.0), 1.0, t.accent);
+                    ui.painter.stroke_round_rect(pill.inset(0.5), t.radii.tag, 1.0, t.accent);
                     ui.label_with(pill, &text, f, t.accent, Align::Center, Overflow::Clip);
                     right = pill.x;
                 } else if !row.keys.is_empty() {
@@ -1073,7 +1073,7 @@ fn settings(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn P
     // The groups, down the left. Its colour runs into the panel's rounded corner: a larger rounded box, cut to the side.
     let below = header.bottom() + 1.0;
     let side = Rect::new(rect.x, below, t.s(150.0), (rect.bottom() - below).max(0.0));
-    let radius = t.panel_radius();
+    let radius = t.radii.popup;
     ui.clipped(side, |ui| ui.round(Rect::new(side.x, side.y - radius, side.w + radius, side.h + radius), radius, t.sidebar.alpha(0.6)));
     ui.vline(side.right(), side.y, side.h, t.hairline);
     for (i, section) in SettingsSection::ALL.iter().copied().enumerate() {
@@ -1081,9 +1081,9 @@ fn settings(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn P
         let hit = ui.interact(Id::new("set-section").with(i as u64), r);
         let selected = section == app.settings_section;
         if selected {
-            ui.round(r, t.s(6.0), t.selection);
+            ui.round(r, t.radii.row, t.selection);
         } else if hit.hovered {
-            ui.round(r, t.s(6.0), t.hover);
+            ui.round(r, t.radii.row, t.hover);
         }
         let icon = t.s(15.0);
         let glyph = match section {
@@ -1141,7 +1141,7 @@ fn settings(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn P
                     let bw = ui.text_width(&button, bf).ceil() + t.s(18.0);
                     let b = Rect::new(line.right() - bw, line.center().y - t.s(11.0), bw, t.s(22.0));
                     let hit = ui.interact(Id::new("restart"), b);
-                    ui.round(b, t.s(6.0), t.accent.alpha(if hit.hovered { 0.85 } else { 1.0 }));
+                    ui.round(b, t.radii.row, t.accent.alpha(if hit.hovered { 0.85 } else { 1.0 }));
                     ui.label_with(b, &button, bf, t.on_accent, Align::Center, Overflow::Clip);
                     let note = l("Shows after DiffLens restarts", "重启 DiffLens 后生效");
                     let nw = ui.text_width(&note, t.font(11.5)).ceil();
@@ -1219,7 +1219,7 @@ fn settings(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dyn P
                 let font = t.font_w(12.0, Weight::Medium);
                 let w = ui.text_width(&label, font).ceil() + t.s(24.0);
                 let button = Rect::new(r.right() - w, r.y, w, r.h);
-                ui.round(button, t.s(6.0), t.text.alpha(0.05));
+                ui.round(button, t.radii.row, t.text.alpha(0.05));
                 ui.label_with(button, &label, font, t.text3, Align::Center, Overflow::Clip);
             }
             SettingsSection::Themes => y = super::themes::page(app, vs, ui, body) + t.s(16.0),
@@ -1668,7 +1668,7 @@ fn dropdown_button(ui: &mut Ui, id: Id, rect: Rect, title: &str) -> Option<Point
     let t = ui.theme;
     let rect = Rect::new(rect.x, rect.center().y - t.s(12.0), rect.w, t.s(24.0));
     let hit = ui.interact(id, rect);
-    ui.round(rect, t.s(6.0), if hit.hovered { t.hover } else { t.text.alpha(0.08) });
+    ui.round(rect, t.radii.row, if hit.hovered { t.hover } else { t.text.alpha(0.08) });
     let chevron = t.s(12.0);
     let text = Rect::new(rect.x + t.s(10.0), rect.y, rect.w - t.s(24.0) - chevron, rect.h);
     ui.label_with(text, title, t.font(11.5), t.text, Align::Left, Overflow::Ellipsis);
@@ -1696,17 +1696,17 @@ fn font_menu(choices: Option<&FontChoices>, picked: Option<&str>, choose: fn(&mu
 fn segmented(ui: &mut Ui, id: Id, rect: Rect, titles: &[String], current: usize) -> Option<usize> {
     let t = ui.theme;
     let rect = Rect::new(rect.x, rect.center().y - t.s(12.0), rect.w, t.s(24.0));
-    ui.round(rect, t.s(6.0), t.text.alpha(0.08));
+    ui.round(rect, t.radii.row, t.text.alpha(0.08));
     let w = (rect.w - t.s(4.0)) / titles.len() as f32;
     let mut picked = None;
     for (i, title) in titles.iter().enumerate() {
         let r = Rect::new(rect.x + t.s(2.0) + i as f32 * w, rect.y + t.s(2.0), w, rect.h - t.s(4.0));
         let hit = ui.interact(id.with(i), r);
         if i == current {
-            ui.painter.shadow(r, t.s(5.0), t.s(2.0), Color::BLACK.alpha(0.12));
-            ui.round(r, t.s(5.0), t.elevated);
+            ui.painter.shadow(r, t.radii.control, t.s(2.0), Color::BLACK.alpha(0.12));
+            ui.round(r, t.radii.control, t.elevated);
         } else if hit.hovered {
-            ui.round(r, t.s(5.0), t.hover);
+            ui.round(r, t.radii.control, t.hover);
         }
         ui.label_with(r, title, t.font_w(11.5, if i == current { Weight::Medium } else { Weight::Regular }), if i == current { t.text } else { t.text2 }, Align::Center, Overflow::Ellipsis);
         if hit.clicked && i != current {

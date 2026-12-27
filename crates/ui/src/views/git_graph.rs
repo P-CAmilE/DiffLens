@@ -169,7 +169,7 @@ fn graph_panel(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dy
             let footer = list.take_bottom(t.s(27.0));
             let hit = ui.interact(Id::new("graph-full-history"), footer);
             if hit.hovered {
-                ui.round(footer.inset(t.s(2.0)), t.s(5.0), t.hover);
+                ui.round(footer.inset(t.s(2.0)), t.radii.control, t.hover);
             }
             let label = if g.is_filtering() { l("Search entire history", "搜索完整历史") } else { l("Load older commits", "加载更早的提交") };
             ui.label_with(footer, &label, t.font(11.5), t.accent, Align::Center, Overflow::Ellipsis);
@@ -255,7 +255,7 @@ fn detail_tabs(app: &mut App, ui: &mut Ui, row: Rect) {
             ui.request_repaint();
         }
         if selected || hit.hovered {
-            ui.round(tab, t.panel_radius(), if selected { t.selection } else { t.hover });
+            ui.round(tab, t.radii.control, if selected { t.selection } else { t.hover });
         }
         let font = t.font_w(if width < t.s(54.0) { 10.5 } else { 11.5 }, if selected { Weight::Semibold } else { Weight::Medium });
         ui.label_with(tab, &item.title(), font, if selected { t.accent } else { t.text2 }, Align::Center, Overflow::Ellipsis);
@@ -1058,7 +1058,7 @@ pub(super) fn status(app: &mut App, ui: &mut Ui, mut rect: Rect) {
             let tab = rect.take_right(w);
             let hit = ui.interact(Id::new(key), tab);
             let color = if on { t.accent } else if hit.hovered { t.text } else { t.text2 };
-            if hit.hovered { ui.round(tab.inset(t.s(2.0)), t.s(4.0), t.hover); }
+            if hit.hovered { ui.round(tab.inset(t.s(2.0)), t.radii.tag, t.hover); }
             if on { ui.fill(Rect::new(tab.x + t.s(5.0), tab.y, tab.w - t.s(10.0), t.s(2.0)), t.accent); }
             ui.icon(icon, Rect::new(tab.x + t.s(8.0), cy - t.s(7.0), t.s(14.0), t.s(14.0)), color);
             if !compact { ui.label(tab.inset_by(t.s(27.0), 0.0, 0.0, 0.0), &name, font, color); }
@@ -1177,7 +1177,7 @@ fn status_button(ui: &mut Ui, id: Id, rect: Rect, icon: Icon, title: &str, tip: 
     let font = t.font_w(11.5, Weight::Medium);
     let hit = ui.interact(id, rect.inset_xy(t.s(1.0), 0.0));
     if hit.hovered {
-        ui.round(hit.rect, t.s(5.0), t.hover);
+        ui.round(hit.rect, t.radii.control, t.hover);
     }
     let color = if pending { t.accent } else if hit.hovered { t.text } else { t.text2 };
     ui.icon(icon, Rect::new(rect.x + t.s(5.0), rect.center().y - t.s(6.0), t.s(12.0), t.s(12.0)), color);
@@ -1343,7 +1343,7 @@ fn bar_button(ui: &mut Ui, id: Id, x: &mut f32, cy: f32, icon: Icon, title: &str
     *x += w + t.s(4.0);
     let hit = ui.interact(id, r);
     if hit.hovered {
-        ui.round(r, t.s(5.0), t.hover);
+        ui.round(r, t.radii.control, t.hover);
     }
     let color = if hit.hovered { t.text } else { t.text2 };
     ui.icon(icon, Rect::new(r.x + t.s(7.0), cy - is / 2.0, is, is), color);

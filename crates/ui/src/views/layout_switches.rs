@@ -1,15 +1,15 @@
 //! Layout choices in Settings and View.
 
 use crate::app::App;
-use crate::geom::{Color, Point, Rect, Size};
+use crate::geom::{Point, Rect, Size};
 use crate::layout::{self, Preset, Region};
 use crate::ui::{Id, Ui};
 
-/// The orange dot of a terminal that rang while hidden.
+/// The attention dot of a terminal that rang while hidden.
 pub(super) fn attention_dot(ui: &mut Ui, rect: Rect) {
     let t = ui.theme;
     let d = 6.0;
-    let color = Color::hex(if t.dark { 0xFF9F0A } else { 0xFF9500 });
+    let color = t.accent;
     ui.painter.fill_ellipse(Point::new(rect.right() - 3.0 - d / 2.0, rect.y + 3.0 + d / 2.0), d / 2.0, d / 2.0, color);
 }
 
@@ -52,10 +52,10 @@ pub fn draw_picture(ui: &mut Ui, preset: Preset, area: Rect) {
                 Region::Graph => 0.56,
                 Region::Terminal => 0.74,
             };
-            ui.round(rect.inset(1.0), t.s(2.0), t.text.alpha(strength));
+            ui.round(rect.inset(1.0), t.radii.detail, t.text.alpha(strength));
         }
     }
-    ui.painter.stroke_round_rect(area.inset(0.5), t.s(4.0), 1.0, t.text.alpha(0.55));
+    ui.painter.stroke_round_rect(area.inset(0.5), t.radii.tag, 1.0, t.text.alpha(0.55));
 }
 
 /// The floor plans in a row, small, for Settings: the one in use outlined.
@@ -69,11 +69,11 @@ pub fn settings_choices(app: &mut App, ui: &mut Ui, right: f32, cy: f32) {
         let r = ui.interact(Id::new("set-layout").with(preset.key()), rect);
         let selected = app.current_preset() == Some(preset);
         if r.hovered && !selected {
-            ui.round(rect, t.s(6.0), t.hover);
+            ui.round(rect, t.radii.row, t.hover);
         }
         draw_picture(ui, preset, rect.inset(t.s(3.0)));
         if selected {
-            ui.painter.stroke_round_rect(rect.inset(0.75), t.s(6.0), 1.5, t.accent);
+            ui.painter.stroke_round_rect(rect.inset(0.75), t.radii.row, 1.5, t.accent);
         }
         ui.tooltip(&r, &preset.title());
         if r.clicked {

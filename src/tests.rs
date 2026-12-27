@@ -84,13 +84,6 @@ impl Harness {
             .iter()
             .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8])
             .collect();
-        assert!(
-            pixels
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .any(|p| p[0].abs_diff(p[2]) > 40)
-        );
         if let Some(dir) = env::var_os("DIFFLENS_SNAPSHOTS") {
             image::save_buffer(
                 PathBuf::from(dir).join(format!("{name}.png")),
@@ -101,6 +94,18 @@ impl Harness {
             )
             .unwrap()
         }
+        // Neutral menus can have no saturated pixels. Check contrast across
+        // the frame so a solid background (including a coloured one) fails.
+        let (mut low, mut high) = (u8::MAX, u8::MIN);
+        for &[r, g, b] in pixels.as_chunks::<3>().0 {
+            let brightness = ((r as u16 + 2 * g as u16 + b as u16) / 4) as u8;
+            low = low.min(brightness);
+            high = high.max(brightness);
+            if high - low > 80 {
+                return;
+            }
+        }
+        panic!("{name} has no contrasting foreground");
     }
 }
 
@@ -1906,6 +1911,27 @@ fn mac_editor_command_arrows_and_delete_use_line_edges() {
     h.key(Shortcut::command('z'));
     h.key(Shortcut::command('s'));
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
+}
+
+#[test]
+fn default_workspace_switches_between_orange_palettes() {
+    use difflens_ui::app::settings::Appearance;
+    let repo = fixture();
+    let mut settings = Settings::default();
+    settings.projects.push(repo.path().canonicalize().unwrap());
+    let mut h = Harness::new(settings);
+    h.until(|app| app.viewer.hunk_count() > 0 && app.git_graph.details.is_some());
+    for (mode, name, accent) in [
+        (Appearance::Light, "default-light", 0xB35017),
+        (Appearance::Dark, "default-dark", 0xDA7C47),
+    ] {
+        h.app.workspace.settings.appearance = mode;
+        h.step();
+        h.step();
+        h.snapshot(name);
+        let shot = h.target.snapshot();
+        assert!(shot.pixels.iter().any(|pixel| pixel & 0xFFFFFF == accent));
+    }
 }
 
 #[test]

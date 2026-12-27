@@ -1,4 +1,5 @@
 //! Resolve automatic choices for this frame. Never persist a temporary window size.
+use crate::theme::radii;
 use crate::app::{ids, App};
 use crate::core::lang::l;
 use crate::geom::Rect;
@@ -127,11 +128,11 @@ pub(super) fn tabs(app: &mut App, ui: &mut Ui, rect: Rect, active: Region, width
         let label = if region == Region::List { format!("{title} {count}") } else { title.clone() };
         let hit = ui.interact(Id::new("navigation-tab").with(region), slot);
         let current = active == region;
-        if hit.hovered { ui.round(slot.inset(t.s(4.0)), t.s(4.0), t.hover); }
+        if hit.hovered { ui.round(slot.inset(t.s(4.0)), t.radii.tag, t.hover); }
         let font = t.font_w(12.0, if current { Weight::Semibold } else { Weight::Medium });
         ui.label_with(slot, &label, font, if current { t.text } else { t.text2 }, Align::Center, Overflow::Ellipsis);
         if current {
-            ui.round(Rect::new(slot.x + t.s(7.0), slot.bottom() - t.s(2.0), slot.w - t.s(14.0), t.s(2.0)), 1.0, t.accent);
+            ui.round(Rect::new(slot.x + t.s(7.0), slot.bottom() - t.s(2.0), slot.w - t.s(14.0), t.s(2.0)), radii::HAIRLINE, t.accent);
         }
         ui.tooltip(&hit, &panel_tip(&title, &app.shortcut_label(command)));
         app.panel_button(ui, &hit, region, if current { |_| {} } else if region == Region::Sidebar { App::focus_tree } else { App::focus_list });

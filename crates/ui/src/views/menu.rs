@@ -101,9 +101,9 @@ pub fn menu(app: &mut App, ui: &mut Ui) {
         if back.pressed || back.secondary || back.middle {
             close = true;
         }
-        ui.painter.shadow(rect, t.panel_radius(), t.s(16.0), t.shadow);
-        ui.round(rect, t.panel_radius(), t.elevated);
-        ui.painter.stroke_round_rect(rect.inset(0.5), t.panel_radius(), 1.0, t.hairline);
+        ui.painter.shadow(rect, t.radii.menu, t.s(16.0), t.shadow);
+        ui.round(rect, t.radii.menu, t.elevated);
+        ui.painter.stroke_round_rect(rect.inset(0.5), t.radii.menu, 1.0, t.hairline);
         ui.block(Id::new("menu-panel"), rect);
         if let Some(delta) = ui.scroll_target(Id::new("menu-scroll"), rect) {
             menu.scroll.offset += delta.y;
@@ -132,7 +132,7 @@ pub fn menu(app: &mut App, ui: &mut Ui) {
             }
             let lit = item.enabled && (menu.hovered == Some(i) || r.hovered);
             if lit {
-                ui.round(row, t.s(5.0), t.selection);
+                ui.round(row, t.radii.control, t.selection);
             }
             let color = if item.enabled { t.text } else { t.text3 };
             if item.checked {

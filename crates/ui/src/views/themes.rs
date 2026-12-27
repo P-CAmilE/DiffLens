@@ -43,7 +43,7 @@ pub fn page(app: &mut App, vs: &mut ViewState, ui: &mut Ui, body: Rect) -> f32 {
         let width = step * keys.len() as f32 + t.s(12.0);
         let overflow = width > body.w + 0.5;
         let strip = Rect::new(body.x, y + t.s(23.0), body.w, t.s(if overflow { 128.0 } else { 120.0 }));
-        ui.round(strip, t.s(10.0), t.sidebar);
+        ui.round(strip, t.radii.preview, t.sidebar);
         let first = vs.appeared(id);
         let scroll = vs.scroll(id);
         if first {
@@ -89,7 +89,7 @@ pub fn page(app: &mut App, vs: &mut ViewState, ui: &mut Ui, body: Rect) -> f32 {
                 };
                 preview(ui, r, spec.side(dark));
                 if index == i || hit.hovered {
-                    ui.painter.stroke_round_rect(r.inset(-t.s(3.0)), t.s(12.0), t.s(2.0), if index == i { t.accent } else { t.accent.alpha(0.5) });
+                    ui.painter.stroke_round_rect(r.inset(-t.s(3.0)), t.radii.outline, t.s(2.0), if index == i { t.accent } else { t.accent.alpha(0.5) });
                 }
                 let label = Rect::new(x, r.bottom() + t.s(4.0), r.w, t.s(21.0));
                 let font = t.font_w(11.5, if index == i { Weight::Semibold } else { Weight::Regular });
@@ -103,7 +103,7 @@ pub fn page(app: &mut App, vs: &mut ViewState, ui: &mut Ui, body: Rect) -> f32 {
         }
     }
     let panel = Rect::new(body.x, body.y + t.s(GROUP_HEIGHT * 2.0), body.w, t.s(ACTIONS_HEIGHT));
-    ui.round(panel, t.s(10.0), t.sidebar);
+    ui.round(panel, t.radii.preview, t.sidebar);
     let actions = [
         (Icon::ArrowDownload, l("Import Theme…", "导入主题…")),
         (Icon::ArrowUpload, l("Export Current Theme…", "导出当前主题…")),
@@ -113,7 +113,7 @@ pub fn page(app: &mut App, vs: &mut ViewState, ui: &mut Ui, body: Rect) -> f32 {
         let r = Rect::new(panel.x + t.s(6.0), panel.y + t.s(3.0 + i as f32 * 33.0), panel.w - t.s(12.0), t.s(33.0));
         let hit = ui.interact(Id::new("theme-action").with(i), r);
         if hit.hovered {
-            ui.round(r, t.s(6.0), t.hover);
+            ui.round(r, t.radii.row, t.hover);
         }
         if i > 0 {
             ui.hline(r.x, r.y, r.w, t.hairline);
@@ -136,15 +136,15 @@ fn preview(ui: &mut Ui, r: Rect, colors: &Colors) {
     let t = ui.theme;
     let c = |slot| Color::rgba(colors[slot]);
     let rect = |x, y, w, h| Rect::new(r.x + t.s(x), r.y + t.s(y), t.s(w), t.s(h));
-    ui.round(r, t.s(10.0), c(Slot::Window));
-    ui.painter.stroke_round_rect(r, t.s(10.0), 1.0, t.border);
+    ui.round(r, t.radii.preview, c(Slot::Window));
+    ui.painter.stroke_round_rect(r, t.radii.preview, 1.0, t.border);
     ui.label(rect(14.0, 7.0, 32.0, 26.0), "Aa", t.font_w(19.0, Weight::Semibold), c(Slot::Text));
     let terminal = rect(47.0, 9.0, 25.0, 22.0);
-    ui.round(terminal, t.s(4.0), c(Slot::TerminalBackground));
+    ui.round(terminal, t.radii.tag, c(Slot::TerminalBackground));
     ui.label_with(terminal, "~/", t.font_w(13.0, Weight::Semibold), c(Slot::TerminalForeground), Align::Center, Overflow::Ellipsis);
-    ui.round(rect(80.0, 9.0, 12.0, 22.0), t.s(4.0), c(Slot::Accent));
+    ui.round(rect(80.0, 9.0, 12.0, 22.0), t.radii.tag, c(Slot::Accent));
     let slots = [Slot::EditorText, Slot::GitRemoved, Slot::String, Slot::Number, Slot::Function, Slot::Keyword, Slot::Constant, Slot::Comment];
     for (i, slot) in slots.into_iter().enumerate() {
-        ui.round(rect(9.5 + i as f32 * 11.0, 41.0, 12.0, 12.0), t.s(6.0), c(slot));
+        ui.round(rect(9.5 + i as f32 * 11.0, 41.0, 12.0, 12.0), t.radii.swatch, c(slot));
     }
 }

@@ -1,5 +1,6 @@
 //! Small widgets every view uses: buttons, icon buttons, checkboxes, badges, scrollbars, splitters, tooltips.
 
+use crate::theme::radii;
 use crate::geom::{Color, Point, Rect, Size};
 use crate::icons::Icon;
 use crate::input::Event;
@@ -37,7 +38,7 @@ impl Ui<'_> {
 pub fn icon_button(ui: &mut Ui, id: Id, rect: Rect, icon: Icon, tip: &str, enabled: bool, on: bool) -> Response {
     let mut r = ui.interact(id, rect);
     let t = ui.theme;
-    let radius = t.s(5.0);
+    let radius = t.radii.control;
     if on {
         ui.round(rect, radius, t.accent.alpha(if t.dark { 0.28 } else { 0.16 }));
     } else if enabled && (r.dragging || r.hovered) {
@@ -84,7 +85,7 @@ pub fn button_width(ui: &mut Ui, label: &str) -> f32 {
 pub fn button(ui: &mut Ui, id: Id, rect: Rect, label: &str, kind: ButtonKind, enabled: bool) -> Response {
     let mut r = ui.interact(id, rect);
     let t = ui.theme;
-    let radius = t.s(5.0);
+    let radius = t.radii.control;
     let font = t.font_w(12.5, Weight::Medium);
     let (fill, text, border) = match kind {
         ButtonKind::Primary => (t.accent, t.on_accent, None),
@@ -135,7 +136,7 @@ pub fn draw_checkbox(ui: &mut Ui, rect: Rect, state: Check, enabled: bool, hover
     let t = ui.theme;
     let size = t.s(14.0);
     let b = rect.centered(Size::new(size, size)).snapped(ui.painter.scale());
-    let radius = t.s(3.0);
+    let radius = t.radii.checkbox;
     let alpha = if enabled { 1.0 } else { 0.5 };
     match state {
         Check::Off => {
@@ -149,7 +150,7 @@ pub fn draw_checkbox(ui: &mut Ui, rect: Rect, state: Check, enabled: bool, hover
                 ui.icon(Icon::Checkmark, b.inset(t.s(1.0)), t.on_accent.alpha(alpha));
             } else {
                 let bar = Rect::new(b.x + size * 0.25, b.center().y - t.s(1.0), size * 0.5, t.s(2.0).max(1.5));
-                ui.round(bar, 1.0, t.on_accent.alpha(alpha));
+                ui.round(bar, radii::HAIRLINE, t.on_accent.alpha(alpha));
             }
         }
     }
@@ -162,7 +163,7 @@ pub fn badge(ui: &mut Ui, right: f32, center_y: f32, text: &str, fill: Color, co
     let w = ui.text_width(text, font).max(t.s(8.0)) + t.s(10.0);
     let h = t.s(17.0);
     let rect = Rect::new(right - w, center_y - h / 2.0, w, h);
-    ui.round(rect, h / 2.0, fill);
+    ui.round(rect, radii::pill(h), fill);
     ui.label_with(rect, text, font, color, Align::Center, Overflow::Clip);
     rect
 }
@@ -173,7 +174,7 @@ pub fn chip(ui: &mut Ui, x: f32, center_y: f32, text: &str, font: Font, fill: Co
     let w = ui.text_width(text, font) + t.s(10.0);
     let h = (font.size * 1.45).round();
     let rect = Rect::new(x, center_y - h / 2.0, w, h);
-    ui.round(rect, t.s(4.0), fill);
+    ui.round(rect, t.radii.tag, fill);
     ui.label_with(rect, text, font, color, Align::Center, Overflow::Clip);
     rect
 }
@@ -255,9 +256,9 @@ pub fn vscrollbar(ui: &mut Ui, id: Id, rect: Rect, content: f32, scroll: &mut Sc
     let hot = r.hovered || r.dragging;
     let ink = if t.dark { Color::WHITE } else { Color::BLACK };
     if t.strong_scrollbars {
-        ui.round(thumb, t.s(2.0), ink.alpha(if hot { 0.5 } else { 0.35 }));
+        ui.round(thumb, t.radii.detail, ink.alpha(if hot { 0.5 } else { 0.35 }));
     } else {
-        ui.round(thumb, thumb.w / 2.0, ink.alpha(if hot { 0.32 } else { 0.18 }));
+        ui.round(thumb, radii::pill(thumb.w), ink.alpha(if hot { 0.32 } else { 0.18 }));
     }
 }
 
@@ -286,7 +287,7 @@ pub fn hscrollbar(ui: &mut Ui, id: Id, track: Rect, visible: f32, content: f32, 
     let active = hit.hovered || hit.dragging;
     let h = t.s(if active || t.strong_scrollbars { 7.0 } else { 5.0 });
     let thumb = Rect::new(left(scroll.offset), track.center().y - h / 2.0, width, h);
-    ui.round(thumb, h / 2.0, t.text.alpha(if active { 0.55 } else if t.strong_scrollbars { 0.42 } else { 0.26 }));
+    ui.round(thumb, radii::pill(h), t.text.alpha(if active { 0.55 } else if t.strong_scrollbars { 0.42 } else { 0.26 }));
 }
 
 // MARK: Splitters
@@ -384,7 +385,7 @@ pub(crate) fn draw_commit_card(ui: &mut Ui, card: &CommitCard, anchor: Rect) {
             rect.y = anchor.y - h - t.s(4.0);
         }
         let rect = rect.clamped_into(&ui.bounds().inset(4.0)).snapped(ui.painter.scale());
-        let radius = t.panel_radius();
+        let radius = t.radii.menu;
         ui.painter.shadow(rect, radius, t.s(10.0), t.shadow);
         ui.round(rect, radius, t.elevated);
         ui.painter.stroke_round_rect(rect.inset(0.5), radius, 1.0, t.hairline);
@@ -432,9 +433,9 @@ pub(crate) fn draw_tooltip(ui: &mut Ui, text: &str, anchor: Rect) {
             rect.y = anchor.y - h - t.s(6.0);
         }
         let rect = rect.clamped_into(&ui.bounds().inset(4.0)).snapped(ui.painter.scale());
-        ui.painter.shadow(rect, t.panel_radius(), t.s(8.0), t.shadow);
-        ui.round(rect, t.panel_radius(), t.elevated);
-        ui.painter.stroke_round_rect(rect.inset(0.5), t.panel_radius(), 1.0, t.hairline);
+        ui.painter.shadow(rect, t.radii.menu, t.s(8.0), t.shadow);
+        ui.round(rect, t.radii.menu, t.elevated);
+        ui.painter.stroke_round_rect(rect.inset(0.5), t.radii.menu, 1.0, t.hairline);
         ui.painter.text(layout.as_ref(), Point::new(rect.x + pad.w, rect.y + pad.h), t.text);
     });
 }

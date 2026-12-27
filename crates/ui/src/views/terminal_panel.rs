@@ -99,9 +99,9 @@ fn empty(app: &mut App, ui: &mut Ui, rect: Rect, project: ProjectId) {
     let w = pad * 2.0 + icon + gap_in + title_w + keys_w;
     let button = Rect::new((rect.center().x - w / 2.0).round(), top + line_h + gap, w, button_h);
     let r = ui.interact(Id::new("terminal-empty-new"), button);
-    ui.round(button, t.s(8.0), t.selection);
+    ui.round(button, t.radii.card, t.selection);
     if r.hovered {
-        ui.round(button, t.s(8.0), t.hover);
+        ui.round(button, t.radii.card, t.hover);
     }
     let cy = button.center().y;
     let mut x = button.x + pad;
@@ -520,9 +520,9 @@ fn pane_body(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, body: Rect
         let sr = ui.interact(scroll_id, track);
         let strong = sr.hovered || sr.dragging;
         if t.strong_scrollbars {
-            ui.round(thumb, t.s(2.0), t.text3.alpha(if strong { 0.75 } else { 0.55 }));
+            ui.round(thumb, t.radii.detail, t.text3.alpha(if strong { 0.75 } else { 0.55 }));
         } else {
-            ui.round(thumb.inset_xy(if strong { 0.0 } else { 1.0 }, 0.0), t.s(3.5), t.text3.alpha(if strong { 0.55 } else { 0.35 }));
+            ui.round(thumb.inset_xy(if strong { 0.0 } else { 1.0 }, 0.0), t.radii.scrollbar, t.text3.alpha(if strong { 0.55 } else { 0.35 }));
         }
         if sr.pressed {
             let m = ui.mouse().y;

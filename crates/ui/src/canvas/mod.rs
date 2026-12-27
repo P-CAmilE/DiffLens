@@ -25,6 +25,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::theme::radii;
 use crate::core::annotations::{AnnotationEntry, LineAnnotations};
 use crate::core::code_blocks::{self, BlockKey, CodeBlock};
 use crate::core::diff::{Content, DiffDocument, HunkKind, RowKind, Side};
@@ -1449,7 +1450,7 @@ impl CodeCanvas {
         let (x, y) = ((self.bounds.x + at.x + 8.0).round(), self.bounds.y + at.y + at.h / 2.0);
         if self.hovered_run {
             let side = at.h.min(16.0);
-            ui.round(Rect::new(x - side / 2.0, y - side / 2.0, side, side), 4.0, c.text.with_alpha(0.14));
+            ui.round(Rect::new(x - side / 2.0, y - side / 2.0, side, side), ui.theme.radii.code_chip, c.text.with_alpha(0.14));
         }
         let r = 4.0;
         let mut mark = VectorPath::new();
@@ -2720,9 +2721,9 @@ impl CodeCanvas {
             if ui.theme.strong_scrollbars {
                 // Full height, like the ruler's prominent thumb.
                 let thumb = Rect::new(thumb.x, thumb.y - 1.0, thumb.w, thumb.h + 2.0);
-                ui.round(thumb.offset(o.x, o.y), 1.0, Theme::strong_thumb(c.ruler_thumb, hot));
+                ui.round(thumb.offset(o.x, o.y), radii::HAIRLINE, Theme::strong_thumb(c.ruler_thumb, hot));
             } else {
-                ui.round(thumb.offset(o.x, o.y), 3.0, c.ruler_thumb.with_alpha((c.ruler_thumb.a * if hot { 2.2 } else { 1.4 }).min(1.0)));
+                ui.round(thumb.offset(o.x, o.y), radii::CANVAS_SCROLLBAR, c.ruler_thumb.with_alpha((c.ruler_thumb.a * if hot { 2.2 } else { 1.4 }).min(1.0)));
             }
         }
     }
@@ -2911,7 +2912,7 @@ impl CodeCanvas {
         // The text area: word highlights, search hits, the selection, the glyphs, the caret.
         ui.push_clip(text);
         for (r, color) in words {
-            ui.round(r, 2.5, color);
+            ui.round(r, ui.theme.radii.highlight, color);
         }
         if !self.matches_by_line[0].is_empty() || !self.matches_by_line[1].is_empty() {
             let active = self.current_match.and_then(|i| self.matches.get(i));
@@ -2920,12 +2921,12 @@ impl CodeCanvas {
                 let Some(ranges) = self.matches_by_line[side as usize].get(&line) else { continue };
                 for range in ranges {
                     for r in self.range_rects(ui, side, line, range.clone(), y_of(row), text.x - sx) {
-                        ui.round(r, 2.5, c.search_match);
+                        ui.round(r, ui.theme.radii.highlight, c.search_match);
                     }
                 }
                 if let Some(m) = active.filter(|m| m.side == side && m.line == line) {
                     for r in self.range_rects(ui, side, line, m.range.clone(), y_of(row), text.x - sx) {
-                        ui.round(r, 2.5, c.search_current);
+                        ui.round(r, ui.theme.radii.highlight, c.search_current);
                     }
                 }
             }
@@ -3289,13 +3290,13 @@ impl CodeCanvas {
         let strong = ui.theme.strong_scrollbars;
         if scrollable && !strong {
             let thumb = Rect::new(x + 1.0, y0 + scroll.y / lh * scale, RULER - 2.0, (h / lh * scale).max(12.0));
-            ui.round(thumb, 3.0, c.ruler_thumb);
+            ui.round(thumb, radii::CANVAS_SCROLLBAR, c.ruler_thumb);
         }
         self.draw_ruler_marks(ui, x, y0, scale, c);
         if scrollable && strong {
             let thumb = Rect::new(x, y0 + scroll.y / lh * scale, RULER, (h / lh * scale).max(20.0));
             let hot = matches!(self.drag, Drag::Ruler) || (ui.mouse().x >= x && self.bounds.contains(ui.mouse()));
-            ui.round(thumb, 1.0, Theme::strong_thumb(c.ruler_thumb, hot));
+            ui.round(thumb, radii::HAIRLINE, Theme::strong_thumb(c.ruler_thumb, hot));
         }
     }
 
@@ -3333,11 +3334,11 @@ impl CodeCanvas {
             let r = rect.offset(o.x, o.y);
             let hot = self.hovered_revert == Some(index);
             if hot {
-                ui.round(r, 4.0, c.accent);
+                ui.round(r, ui.theme.radii.code_chip, c.accent);
             } else if !side_by_side {
                 // Over code the button needs a ground of its own; in the ribbon it does not.
-                ui.round(r, 4.0, c.background);
-                ui.painter.stroke_round_rect(r.inset(0.5), 4.0, 1.0, c.separator);
+                ui.round(r, ui.theme.radii.code_chip, c.background);
+                ui.painter.stroke_round_rect(r.inset(0.5), ui.theme.radii.code_chip, 1.0, c.separator);
             }
             let s = (r.w * 0.72).round();
             ui.icon(Icon::ArrowUndo, r.centered(Size::new(s, s)), if hot { c.on_accent } else { c.gutter_text_strong });
@@ -3347,7 +3348,7 @@ impl CodeCanvas {
             let r = rect.offset(o.x, o.y);
             let hot = self.hovered_conflict == Some((block, choice));
             let prominent = choice != ConflictChoice::Both;
-            let radius = r.h / 2.0;
+            let radius = radii::pill(r.h);
             ui.round(r, radius, if hot { c.accent } else { c.background });
             if !hot {
                 ui.painter.stroke_round_rect(r.inset(0.5), radius, 1.0, if prominent { c.accent.with_alpha(0.7) } else { c.separator });
@@ -3599,11 +3600,11 @@ fn measure_line(ui: &mut Ui, font: CodeFont, text: &str) -> Measure {
 fn draw_tick(ui: &mut Ui, r: Rect, state: Inclusion, hot: bool, c: &CanvasColors) {
     let b = r.inset(0.75);
     if state == Inclusion::Off {
-        ui.round(b, 3.5, c.background);
-        ui.painter.stroke_round_rect(b, 3.5, 1.3, if hot { c.accent } else { c.gutter_text_strong });
+        ui.round(b, ui.theme.radii.gutter, c.background);
+        ui.painter.stroke_round_rect(b, ui.theme.radii.gutter, 1.3, if hot { c.accent } else { c.gutter_text_strong });
         return;
     }
-    ui.round(b, 3.5, if hot { c.accent.with_alpha(0.82) } else { c.accent });
+    ui.round(b, ui.theme.radii.gutter, if hot { c.accent.with_alpha(0.82) } else { c.accent });
     let s = r.w;
     let w = (s * 0.13).max(1.6);
     let p = |x: f32, y: f32| Point::new(r.x + s * x, r.y + s * y);

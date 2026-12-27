@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::components::{self, ViewState};
+use crate::theme::radii;
 use crate::app::project::{ProjectId, ProjectTab};
 use crate::app::viewer::ViewerEvent;
 use crate::app::{ids, App, ClipboardCommand, MenuItem};
@@ -361,7 +362,7 @@ fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, mut rect: Re
         let close = next(&mut bar);
         let hit = ui.interact(Id::new("viewer-close"), close);
         if hit.hovered {
-            ui.round(close, t.s(5.0), t.hover);
+            ui.round(close, t.radii.control, t.hover);
         }
         let g = t.s(10.0);
         ui.icon(Icon::Dismiss, close.centered(Size::new(g, g)), if hit.hovered { t.text } else { t.text2 });
@@ -450,7 +451,7 @@ fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, mut rect: Re
         let button_w = if labeled { width } else { step };
         bar.take_right(t.s(6.0));
         let mut group = bar.take_right(button_w * 2.0 + t.s(4.0)).centered(Size::new(button_w * 2.0 + t.s(4.0), t.s(28.0)));
-        ui.round(group, t.s(7.0), t.text.alpha(0.055));
+        ui.round(group, t.radii.tab, t.text.alpha(0.055));
         group = group.inset(t.s(2.0));
         for (i, (id, icon, title)) in [
             ("viewer-split", Icon::SplitVertical, l("Side-by-Side", "并排视图")),
@@ -462,7 +463,7 @@ fn viewer_header(app: &mut App, ui: &mut Ui, id: Option<ProjectId>, mut rect: Re
             let hit = if labeled {
                 let hit = ui.interact(Id::new(id), r);
                 if on || hit.hovered {
-                    ui.round(r, t.s(5.0), if on { t.elevated } else { t.hover });
+                    ui.round(r, t.radii.control, if on { t.elevated } else { t.hover });
                 }
                 ui.label_with(r, &labels[i], font, if on { t.accent } else { t.text2 }, Align::Center, Overflow::Clip);
                 ui.tooltip(&hit, &tip);
@@ -629,7 +630,7 @@ fn file_path(app: &mut App, ui: &mut Ui, rect: Rect) {
         let w = ui.text_width(reason, font).ceil().min(t.s(200.0));
         let icon = t.s(10.0);
         let chip = Rect::new(x, cy - t.s(9.0), t.s(6.0) + icon + t.s(3.0) + w + t.s(6.0), t.s(18.0));
-        ui.round(chip, chip.h / 2.0, t.text3.alpha(0.12));
+        ui.round(chip, radii::pill(chip.h), t.text3.alpha(0.12));
         ui.icon(Icon::LockClosed, Rect::new(chip.x + t.s(6.0), cy - icon / 2.0, icon, icon), t.text3);
         ui.label_with(Rect::new(chip.x + t.s(6.0) + icon + t.s(3.0), chip.y, w + 1.0, chip.h), reason, font, t.text3, Align::Left, Overflow::Ellipsis);
         x = chip.right() + t.s(8.0);
@@ -733,7 +734,7 @@ fn tab_strip(app: &mut App, ui: &mut Ui, id: ProjectId, area: Rect) {
             let hovered = hit.hovered || ui.is_hovered(close_id);
             let fill = if on { t.selection } else if hovered { t.hover } else { Color::TRANSPARENT };
             if fill.a > 0.0 {
-                ui.round(pill, t.s(6.0), fill);
+                ui.round(pill, t.radii.row, fill);
             }
             let cy = pill.center().y;
             components::file_icon(ui, Rect::new(pill.x + t.s(9.0), pill.y, t.s(16.0), pill.h), &tab.request.path, 12.0);
@@ -743,7 +744,7 @@ fn tab_strip(app: &mut App, ui: &mut Ui, id: ProjectId, area: Rect) {
             if hovered || on || unsaved {
                 let c = ui.interact(close_id, close);
                 if c.hovered {
-                    ui.round(close, t.s(4.0), t.text.alpha(0.1));
+                    ui.round(close, t.radii.tag, t.text.alpha(0.1));
                 }
                 if unsaved && !c.hovered {
                     let d = t.s(7.0);
@@ -874,7 +875,7 @@ fn tab_menu(app: &App, id: ProjectId, tabs: &[crate::app::viewer_tabs::ViewerTab
 fn conflict_bar(app: &mut App, ui: &mut Ui, id: ProjectId, path: &str, rect: Rect) {
     let t = ui.theme;
     let count = app.viewer.conflict_count;
-    let tint = if count > 0 { Color::hex(0xF0A030) } else { t.added };
+    let tint = if count > 0 { t.warning } else { t.added };
     ui.fill(rect, tint.alpha(0.1));
     ui.hline(rect.x, rect.bottom() - 1.0, rect.w, t.hairline);
     let cy = rect.center().y;
@@ -902,16 +903,16 @@ fn conflict_bar(app: &mut App, ui: &mut Ui, id: ProjectId, path: &str, rect: Rec
     let widths: Vec<f32> = ConflictBase::ALL.iter().map(|b| ui.text_width(&b.title(), seg_font).ceil() + t.s(16.0)).collect();
     let total: f32 = widths.iter().sum();
     let seg = Rect::new(x, cy - t.s(11.0), total + t.s(4.0), t.s(22.0));
-    ui.round(seg, t.s(6.0), t.text.alpha(0.08));
+    ui.round(seg, t.radii.row, t.text.alpha(0.08));
     let mut sx = seg.x + t.s(2.0);
     let mut picked = None;
     for (i, base) in ConflictBase::ALL.iter().enumerate() {
         let r = Rect::new(sx, seg.y + t.s(2.0), widths[i], seg.h - t.s(4.0));
         let hit = ui.interact(Id::new("conflict-base").with(i), r);
         if *base == current {
-            ui.round(r, t.s(5.0), t.elevated);
+            ui.round(r, t.radii.control, t.elevated);
         } else if hit.hovered {
-            ui.round(r, t.s(5.0), t.hover);
+            ui.round(r, t.radii.control, t.hover);
         }
         ui.label_with(r, &base.title(), seg_font, if *base == current { t.text } else { t.text2 }, Align::Center, Overflow::Clip);
         ui.tooltip(&hit, &l("What the left side shows: HEAD’s version, the common ancestor, or the incoming one", "左侧显示的版本：HEAD 的、共同祖先的，或传入的"));
@@ -933,7 +934,7 @@ fn conflict_bar(app: &mut App, ui: &mut Ui, id: ProjectId, path: &str, rect: Rec
     let b = Rect::new(rect.right() - t.s(12.0) - w, cy - t.s(12.0), w, t.s(24.0));
     let r = ui.interact(Id::new("mark-resolved"), b);
     let (fill, color) = if count == 0 { (t.accent, t.on_accent) } else { (t.text.alpha(0.1), t.text) };
-    ui.round(b, t.s(6.0), if r.hovered { t.hover.over(fill) } else { fill });
+    ui.round(b, t.radii.row, if r.hovered { t.hover.over(fill) } else { fill });
     ui.label_with(b, &label, font, color, Align::Center, Overflow::Clip);
     if r.clicked {
         app.mark_resolved(path.to_string(), id);
@@ -1040,8 +1041,8 @@ fn note_capsule(ui: &mut Ui, area: Rect, note: &str) {
     let w = ui.text_width(note, font).ceil().min(area.w - t.s(40.0)) + t.s(24.0);
     let h = t.s(24.0);
     let r = Rect::new(area.center().x - w / 2.0, area.y + t.s(10.0), w, h).snapped(ui.painter.scale());
-    ui.painter.shadow(r, h / 2.0, t.s(6.0), t.shadow);
-    ui.round(r, h / 2.0, t.elevated);
+    ui.painter.shadow(r, radii::pill(h), t.s(6.0), t.shadow);
+    ui.round(r, radii::pill(h), t.elevated);
     ui.label_with(r.inset_xy(t.s(12.0), 0.0), note, font, t.text2, Align::Center, Overflow::Ellipsis);
 }
 
@@ -1063,9 +1064,9 @@ fn annotation_card(ui: &mut Ui, area: Rect, entry: &crate::core::annotations::An
     let y = if below + height > area.bottom() { (anchor.y - height - 4.0).max(area.y + 4.0) } else { below };
     let card = Rect::new(x, y, width, height).snapped(ui.painter.scale());
     ui.with_layer(crate::ui::layer::POPUP, |ui| {
-        ui.painter.shadow(card, t.panel_radius(), t.s(10.0), t.shadow);
-        ui.round(card, t.panel_radius(), t.elevated);
-        ui.painter.stroke_round_rect(card.inset(0.5), t.panel_radius(), 1.0, t.hairline);
+        ui.painter.shadow(card, t.radii.menu, t.s(10.0), t.shadow);
+        ui.round(card, t.radii.menu, t.elevated);
+        ui.painter.stroke_round_rect(card.inset(0.5), t.radii.menu, 1.0, t.hairline);
         let mut cy = card.y + pad.h;
         ui.clipped(Rect::new(card.x, cy, card.w, title_h), |ui| {
             ui.draw_layout(&title, Rect::new(card.x + pad.w, cy, title.size().w, title.size().h), t.text, Align::Left);
@@ -1199,14 +1200,14 @@ fn image_pane(ui: &mut Ui, rect: Rect, source: &ImageSource, title: &str, tint: 
             let font = t.font_w(10.5, Weight::Medium);
             let pw = ui.text_width(&pct, font).ceil() + t.s(12.0);
             let badge = Rect::new(frame.right() - t.s(8.0) - pw, frame.bottom() - t.s(8.0) - t.s(18.0), pw, t.s(18.0));
-            ui.round(badge, badge.h / 2.0, t.elevated.alpha(0.9));
+            ui.round(badge, radii::pill(badge.h), t.elevated.alpha(0.9));
             ui.label_with(badge, &pct, font, t.text2, Align::Center, Overflow::Clip);
         }
         _ => {
             ui.label_with(frame, &l("Cannot preview this image", "无法预览该图片"), t.font(12.0), t.text3, Align::Center, Overflow::Ellipsis);
         }
     }
-    ui.painter.stroke_round_rect(frame.inset(0.5), t.s(10.0), 1.0, tint.alpha(0.5));
+    ui.painter.stroke_round_rect(frame.inset(0.5), t.radii.preview, 1.0, tint.alpha(0.5));
     let mut caption = vec![title.to_string()];
     if let Some(px) = pixels {
         caption.push(format!("{} × {}", px.w as i64, px.h as i64));

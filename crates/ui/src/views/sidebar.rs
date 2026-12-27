@@ -3,6 +3,7 @@
 
 use super::components::{self, ViewState};
 use super::file_tree;
+use crate::theme::radii;
 use crate::app::project::ProjectId;
 use crate::app::project_tree;
 use crate::app::{self, ids, App, MenuItem, PlatformRequest, Popup};
@@ -42,9 +43,9 @@ fn selector(ui: &mut Ui, row: Option<TitleRow>, key: &str, rect: Rect, icon: Ico
     let t = ui.theme;
     let hit = ui.interact(Id::new(key), rect);
     if open || hit.dragging {
-        ui.round(rect, t.panel_radius(), t.pressed);
+        ui.round(rect, t.radii.control, t.pressed);
     } else if hit.hovered {
-        ui.round(rect, t.panel_radius(), t.hover);
+        ui.round(rect, t.radii.control, t.hover);
     }
     let lit = open || hit.hovered || hit.dragging;
     let secondary = icon == Icon::Layers && !lit;
@@ -346,7 +347,7 @@ pub(super) fn projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, rect: Rec
                 }
             };
             if dragged == Some(r.id) {
-                ui.round(row, t.s(8.0), t.sidebar.alpha(0.55));
+                ui.round(row, t.radii.card, t.sidebar.alpha(0.55));
             }
             // A top-level row that is pulled along starts a drag.
             if let (Some((roots, path)), None, false, None) = (shown.top, dragged, searching, tab) {
@@ -356,7 +357,7 @@ pub(super) fn projects(app: &mut App, vs: &mut ViewState, ui: &mut Ui, rect: Rec
             }
         }
         if let Some(line_y) = drop_line {
-            ui.round(Rect::new(rect.x + t.s(10.0), line_y - 1.0, rect.w - t.s(20.0) - gutter, 2.0), 1.0, t.accent);
+            ui.round(Rect::new(rect.x + t.s(10.0), line_y - 1.0, rect.w - t.s(20.0) - gutter, 2.0), radii::HAIRLINE, t.accent);
         }
     });
     if drag_here {
@@ -422,9 +423,9 @@ fn divider_row(app: &mut App, ui: &mut Ui, row: Rect, count: usize, folded: bool
     let t = ui.theme;
     let r = ui.interact(Id::new("projects-divider"), row);
     if drop_here {
-        ui.round(row, t.s(6.0), t.accent.alpha(0.16));
+        ui.round(row, t.radii.row, t.accent.alpha(0.16));
     } else if r.hovered && count > 0 {
-        ui.round(row, t.s(6.0), t.hover);
+        ui.round(row, t.radii.row, t.hover);
     }
     let left = row.x + t.s(8.0);
     let gutter = Rect::new(left - t.s(5.0), row.y, t.s(16.0), row.h);
@@ -479,9 +480,9 @@ fn group_row(app: &mut App, ui: &mut Ui, folder: &Path, members: &[usize], row: 
     let selected = app.group_in_view().is_some_and(|g| project_tree::key(&g) == key);
     let r = ui.interact(Id::new("group-row").with(&key), row);
     if picks.lit(&key, selected) {
-        ui.round(row, t.s(8.0), t.selection);
+        ui.round(row, t.radii.card, t.selection);
     } else if r.hovered {
-        ui.round(row, t.s(8.0), t.hover);
+        ui.round(row, t.radii.card, t.hover);
     }
     let left = row.x + t.s(8.0);
     let gutter = Rect::new(left - t.s(5.0), row.y, t.s(16.0), row.h);
@@ -503,7 +504,7 @@ fn group_row(app: &mut App, ui: &mut Ui, folder: &Path, members: &[usize], row: 
     } else {
         let avatar = t.s(24.0);
         let mark = Rect::new(gutter.right() + t.s(3.0), row.center().y - avatar / 2.0, avatar, avatar);
-        ui.round(mark, avatar * 0.28, t.chip);
+        ui.round(mark, avatar * radii::MONOGRAM_RATIO, t.chip);
         ui.icon(if collapsed { Icon::Folder } else { Icon::FolderOpen }, mark.inset(t.s(5.0)), t.text2);
         mark.right() + t.s(9.0)
     };
@@ -518,7 +519,7 @@ fn group_row(app: &mut App, ui: &mut Ui, folder: &Path, members: &[usize], row: 
     let count = if repositories == 1 { l("1 repository", "1 个仓库") } else { lf!("{repositories} repositories", "{repositories} 个仓库") };
     ui.label_with(Rect::new(text_x, row.y + t.s(21.0), (right - text_x).max(0.0), t.s(16.0)), &count, t.font(11.0), t.text2, Align::Left, Overflow::Ellipsis);
     if !can_fold {
-        ui.round(row, t.s(8.0), t.sidebar.alpha(0.5));
+        ui.round(row, t.radii.card, t.sidebar.alpha(0.5));
     }
     let mut tip = folder.display().to_string();
     if changes > 0 {
@@ -648,7 +649,7 @@ fn project_row(
         Color::TRANSPARENT
     };
     if fill.a > 0.0 {
-        ui.round(row, t.s(8.0), fill);
+        ui.round(row, t.radii.card, fill);
     }
     // The arrow that folds the repositories inside, and the room each level takes.
     let mut left = row.x + t.s(8.0);
@@ -675,7 +676,7 @@ fn project_row(
         let mark = Rect::new(left, row.center().y - avatar / 2.0, avatar, avatar);
         if worktree {
             // A work tree of the repository above, not a repository of its own: a quiet mark, no monogram.
-            ui.round(mark, avatar * 0.28, t.chip);
+            ui.round(mark, avatar * radii::MONOGRAM_RATIO, t.chip);
             ui.icon(Icon::Copy, mark.inset(t.s(6.0)), t.text2);
         } else if let Some((image, size)) = &icon {
             components::project_icon(ui, mark, image, *size);
@@ -690,7 +691,7 @@ fn project_row(
     if let Some(message) = &error {
         let s = t.s(13.0);
         let w = Rect::new(right - s, row.center().y - s / 2.0, s, s);
-        ui.icon(Icon::Warning, w, Color::hex(0xF0A030));
+        ui.icon(Icon::Warning, w, t.warning);
         let hover = ui.interact(Id::new("project-error").with(id), w.inset(-t.s(3.0)));
         ui.tooltip(&hover, message);
         right = w.x - t.s(4.0);
@@ -704,7 +705,7 @@ fn project_row(
         let waiting = app.terminals.needs_attention(id);
         let s = t.s(14.0);
         let icon = Rect::new(right - s, row.center().y - s / 2.0, s, s);
-        let color = if waiting { Color::hex(if t.dark { 0xFF9F0A } else { 0xFF9500 }) } else { t.text3 };
+        let color = if waiting { t.accent } else { t.text3 };
         ui.icon(Icon::WindowConsole, icon, color);
         let hover = ui.interact(Id::new("project-terminal").with(id), icon.inset(-t.s(3.0)));
         let tip = if waiting { l("A terminal here wants attention", "这里有终端在等你") } else { l("Has open terminals", "有打开的终端") };
@@ -730,7 +731,7 @@ fn project_row(
 
     if dim {
         // Faded into the sidebar, as the Mac version shows it at half strength.
-        ui.round(row, t.s(8.0), t.sidebar.alpha(0.5));
+        ui.round(row, t.radii.card, t.sidebar.alpha(0.5));
     }
     ui.tooltip(&r, &path);
     // The release that ends a drag of it is not a click.
@@ -774,7 +775,7 @@ fn branch_label(app: &mut App, ui: &mut Ui, id: ProjectId, rect: Rect) -> bool {
         }
     }
     if let Some(op) = &operation {
-        extras.push((op.clone(), Color::hex(0xF0A030)));
+        extras.push((op.clone(), t.warning));
     }
     let extras_w: f32 = extras.iter().map(|(s, _)| ui.text_width(s, small).ceil() + gap).sum();
     let spinner_w = if activity.is_some() { t.s(10.0) + gap } else { 0.0 };
@@ -786,7 +787,7 @@ fn branch_label(app: &mut App, ui: &mut Ui, id: ProjectId, rect: Rect) -> bool {
     let r = ui.interact(Id::new("branch-label").with(id), hit);
     let lit = r.hovered || open;
     if lit {
-        ui.round(hit.inset_xy(0.0, t.s(0.5)), t.s(4.0), t.text.alpha(0.1));
+        ui.round(hit.inset_xy(0.0, t.s(0.5)), t.radii.tag, t.text.alpha(0.1));
     }
     let color = if lit { t.text } else { t.text2 };
     let cy = rect.center().y;
@@ -896,9 +897,9 @@ fn welcome_action(ui: &mut Ui, id: &str, bounds: Rect, icon: Icon, title: &str, 
     let fill = if primary { t.accent } else { t.elevated };
     let ink = if primary { t.on_accent } else { t.text };
     let fill = if hit.dragging { t.pressed.over(fill) } else if hit.hovered { t.hover.over(fill) } else { fill };
-    ui.round(bounds, t.s(7.0), fill);
+    ui.round(bounds, t.radii.tab, fill);
     if !primary {
-        ui.painter.stroke_round_rect(bounds.inset(0.5), t.s(7.0), 1.0, t.hairline.lerp(t.text3, 0.25));
+        ui.painter.stroke_round_rect(bounds.inset(0.5), t.radii.tab, 1.0, t.hairline.lerp(t.text3, 0.25));
     }
     let font = if primary { t.font_w(14.0, Weight::Semibold) } else { t.font_w(12.5, Weight::Medium) };
     let size = t.s(if primary { 18.0 } else { 16.0 });
@@ -911,7 +912,7 @@ fn welcome_action(ui: &mut Ui, id: &str, bounds: Rect, icon: Icon, title: &str, 
     content = content.centered(Size::new((width + extra).min(content.w), content.h));
     if extra > 0.0 {
         let cap = content.take_right(cap_w).centered(Size::new(cap_w, t.s(19.0)));
-        ui.round(cap, t.s(4.0), ink.alpha(0.16));
+        ui.round(cap, t.radii.tag, ink.alpha(0.16));
         ui.label_with(cap, caps, t.font_w(11.0, Weight::Medium), ink, Align::Center, Overflow::Clip);
         content.take_right(gap * 2.0);
     }
@@ -926,7 +927,7 @@ fn recent_project(ui: &mut Ui, row: Rect, path: &Path) -> bool {
     let t = ui.theme;
     let hit = ui.interact(Id::new("welcome-recent").with(path), row);
     if hit.hovered || hit.dragging {
-        ui.round(row, t.s(6.0), if hit.dragging { t.pressed } else { t.hover });
+        ui.round(row, t.radii.row, if hit.dragging { t.pressed } else { t.hover });
     }
     let mut text = row.inset_xy(t.s(8.0), 0.0);
     let glyph = text.take_left(t.s(16.0));
@@ -1049,7 +1050,7 @@ pub fn git_missing(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, area
         let lr = Rect::new(area.center().x - lw / 2.0, y + button_h + t.s(14.0), lw, t.s(20.0));
         let hit = ui.interact(Id::new("git-add-wsl"), lr);
         if hit.hovered {
-            ui.round(lr, t.s(5.0), t.hover);
+            ui.round(lr, t.radii.control, t.hover);
         }
         ui.label_with(lr, &link, font, t.accent, Align::Center, Overflow::Clip);
         if hit.clicked {

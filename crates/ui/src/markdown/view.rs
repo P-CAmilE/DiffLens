@@ -17,6 +17,7 @@ use super::layout::{frag_rect, frag_request, BlockLayout, DocLayout, Flow, Layou
 use super::model::{BoxContent, LineLook, Marker, MdBox, MdMetrics, MdTheme, Measure, Panel, Reveal};
 use super::pictures::{PictureLoader, PictureStore};
 use super::styler::{self, Styler};
+use crate::theme::radii;
 use crate::canvas::CodeCanvas;
 use crate::core::diff::{Content, HunkKind, Side};
 use crate::core::editor_session::{EditKind, Selection};
@@ -1815,7 +1816,7 @@ impl MarkdownView {
             if let Some(panel) = look.panel.filter(|p| !drawn.contains(p)) {
                 drawn.push(panel);
                 if let Some(rect) = self.panel_rect(self.layout.first_lines[*index]) {
-                    ui.round(at(rect), 7.0, theme.code_background);
+                    ui.round(at(rect), ui.theme.radii.code_block, theme.code_background);
                 }
             }
             for (order, bar) in look.quote_bars.iter().enumerate() {
@@ -1825,7 +1826,7 @@ impl MarkdownView {
             }
             if look.rule {
                 let middle = top + look.gap_before + (block.height - look.gap_before) / 2.0;
-                ui.round(at(Rect::new(look.indent, middle.round() - 1.0, self.column_w - look.indent, 2.0)), 1.0, theme.hairline);
+                ui.round(at(Rect::new(look.indent, middle.round() - 1.0, self.column_w - look.indent, 2.0)), radii::HAIRLINE, theme.hairline);
             }
             if look.underline && !look.collapsed {
                 let after = block.looks.last().map_or(0.0, |l| l.space_after);
@@ -1910,7 +1911,7 @@ impl MarkdownView {
             let end = self.offset_of(TextPosition::new(found.line, found.range.end));
             let color = if canvas.current_match == Some(index) { theme.search_current } else { theme.search_match };
             for rect in self.layout.range_rects(start..end) {
-                ui.round(rect.offset(origin.x, origin.y).inset_xy(-1.0, 2.0), 3.0, color);
+                ui.round(rect.offset(origin.x, origin.y).inset_xy(-1.0, 2.0), ui.theme.radii.inline, color);
             }
         }
     }
@@ -1942,12 +1943,12 @@ impl MarkdownView {
                 let rect = rect.offset(origin.x, origin.y);
                 let inner = rect.inset(0.75);
                 if *checked {
-                    ui.round(inner, 3.5, theme.accent);
+                    ui.round(inner, ui.theme.radii.gutter, theme.accent);
                     let mut tick = VectorPath::new();
                     tick.move_to(rect.w * 0.26, rect.h * 0.52).line_to(rect.w * 0.43, rect.h * 0.69).line_to(rect.w * 0.75, rect.h * 0.33);
-                    ui.painter.stroke_path(&tick, Placement { offset: rect.origin(), scale: 1.0 }, 1.7, Color::WHITE);
+                    ui.painter.stroke_path(&tick, Placement { offset: rect.origin(), scale: 1.0 }, 1.7, ui.theme.on_accent);
                 } else {
-                    ui.painter.stroke_round_rect(inner, 3.5, 1.3, theme.text.alpha(0.4));
+                    ui.painter.stroke_round_rect(inner, ui.theme.radii.gutter, 1.3, theme.text.alpha(0.4));
                 }
             }
         }
@@ -1962,16 +1963,16 @@ impl MarkdownView {
             BoxContent::Spacer | BoxContent::Table(_) | BoxContent::Math { .. } | BoxContent::Diagram(_) => {}
             BoxContent::Image(path) => match self.pictures.picture(path, ui.backend) {
                 Some((source, _)) => ui.painter.image(&source, rect),
-                None => ui.round(rect, 5.0, theme.chip_background),
+                None => ui.round(rect, ui.theme.radii.image, theme.chip_background),
             },
             BoxContent::Badge { label, message, color } => {
                 let mut measurer = Measurer { backend: ui.backend, cache: &mut self.measures };
                 let label_width = styler::badge_width(label, &mut measurer).min(rect.w);
                 let fill = Color::hex(*color);
-                ui.round(rect, 4.0, if label.is_empty() { fill } else { Color::hex(0x555555) });
+                ui.round(rect, ui.theme.radii.code_chip, if label.is_empty() { fill } else { Color::hex(0x555555) });
                 if !label.is_empty() && rect.w > label_width {
                     let rest = Rect::new(rect.x + label_width, rect.y, rect.w - label_width, rect.h);
-                    ui.round(rest, 4.0, fill);
+                    ui.round(rest, ui.theme.radii.code_chip, fill);
                     ui.fill(rest.with_w(rest.w.min(4.0)), fill);
                 }
                 // Light badges (white, yellow) take dark text.
@@ -1989,7 +1990,7 @@ impl MarkdownView {
                 write(ui, message, rect.x + label_width, on_fill);
             }
             BoxContent::Placeholder(name) => {
-                ui.round(rect, 5.0, theme.chip_background);
+                ui.round(rect, ui.theme.radii.image, theme.chip_background);
                 let icon = Rect::new(rect.x + 7.0, rect.y + (rect.h - 14.0) / 2.0, 14.0, 14.0);
                 ui.icon(Icon::Image, icon, theme.secondary);
                 let room = Rect::new(icon.right() + 5.0, rect.y, (rect.right() - icon.right() - 11.0).max(0.0), rect.h);
@@ -2052,7 +2053,7 @@ impl MarkdownView {
             let top = self.mark_rect(changed.start);
             let bottom = self.mark_rect((changed.end - 1).min(count - 1));
             let color = if hunk.kind() == HunkKind::Added { theme.added } else { theme.modified };
-            ui.round(Rect::new(x, origin.y + top.y + 1.0, 3.0, (bottom.bottom() - top.y - 2.0).max(4.0)), 1.5, color);
+            ui.round(Rect::new(x, origin.y + top.y + 1.0, 3.0, (bottom.bottom() - top.y - 2.0).max(4.0)), radii::GRIP, color);
         }
     }
 
@@ -2158,7 +2159,7 @@ fn draw_backgrounds(ui: &mut Ui, flow: &Flow, origin: Point, theme: &MdTheme, bo
                 let m = ui.backend.metrics(piece.font);
                 let top = y + row.baseline - m.ascent.ceil() - 2.0;
                 let height = m.ascent.ceil() + m.descent.ceil() + 4.0;
-                ui.round(Rect::new(origin.x + left - CHIP_PADDING, top, right - left + CHIP_PADDING * 2.0, height), 4.0, theme.chip_background);
+                ui.round(Rect::new(origin.x + left - CHIP_PADDING, top, right - left + CHIP_PADDING * 2.0, height), ui.theme.radii.code_chip, theme.chip_background);
             }
             index = end + 1;
         }
@@ -2199,7 +2200,7 @@ fn draw_table(ui: &mut Ui, table: &TableLayout, origin: Point, text: &str, theme
     if frame.bottom() < bounds.y || frame.y > bounds.bottom() || table.size.w < 1.0 {
         return;
     }
-    const RADIUS: f32 = 6.0;
+    let radius = ui.theme.radii.table;
     let mut y = origin.y;
     for (index, height) in table.rows.iter().enumerate() {
         let rect = Rect::new(origin.x, y, table.size.w, *height);
@@ -2214,7 +2215,7 @@ fn draw_table(ui: &mut Ui, table: &TableLayout, origin: Point, text: &str, theme
             if let Some(color) = color {
                 let first = y <= origin.y + 0.5;
                 let last = rect.bottom() >= frame.bottom() - 0.5;
-                fill_rounded(ui, rect, if first { RADIUS } else { 0.0 }, if last { RADIUS } else { 0.0 }, color);
+                fill_rounded(ui, rect, if first { radius } else { 0.0 }, if last { radius } else { 0.0 }, color);
             }
         }
         y += height;
@@ -2231,13 +2232,13 @@ fn draw_table(ui: &mut Ui, table: &TableLayout, origin: Point, text: &str, theme
         x += width;
         ui.fill(Rect::new(x - 0.5, origin.y, 1.0, table.size.h), theme.hairline);
     }
-    ui.painter.stroke_round_rect(frame.inset(0.5), RADIUS, 1.0, theme.border);
+    ui.painter.stroke_round_rect(frame.inset(0.5), radius, 1.0, theme.border);
 
     // The cell being edited.
     if let Some((row, column)) = table.open {
         let cell = table.cell_rect(row, column).offset(origin.x, origin.y);
         if cell.h > 0.0 {
-            ui.painter.stroke_round_rect(cell.inset(1.0), 3.0, 2.0, theme.accent);
+            ui.painter.stroke_round_rect(cell.inset(1.0), ui.theme.radii.inline, 2.0, theme.accent);
         }
     }
 

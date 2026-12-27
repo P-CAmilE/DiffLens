@@ -1,6 +1,7 @@
 //! The window's caption buttons, drawn at the right end of the top bar where the system title bar would put them,
 //! so the bar is all one surface with the panels under it (the Mac's unified title bar, the Windows 11 way).
 
+use crate::theme::radii;
 use crate::app::App;
 use crate::core::lang::l;
 use crate::geom::{Color, Point, Rect};
@@ -67,7 +68,7 @@ fn glyph(ui: &mut Ui, command: WindowCommand, maximized: bool, rect: Rect, color
         WindowCommand::ToggleMaximize if maximized => {
             // Restore: a square in front, the corner of another behind it.
             let front = Rect::new(x0, y0 + 2.0, 8.0, 8.0);
-            ui.painter.stroke_round_rect(front.inset(px / 2.0), 1.0, px, color);
+            ui.painter.stroke_round_rect(front.inset(px / 2.0), radii::HAIRLINE, px, color);
             let (bx, by) = (x0 + 2.0 + px / 2.0, y0 + px / 2.0);
             let end = x0 + 10.0 - px / 2.0;
             ui.painter.line(Point::new(bx, by), Point::new(end - 1.0, by), px, color);
@@ -76,7 +77,7 @@ fn glyph(ui: &mut Ui, command: WindowCommand, maximized: bool, rect: Rect, color
         }
         WindowCommand::ToggleMaximize => {
             let r = Rect::new(x0, y0, half * 2.0, half * 2.0);
-            ui.painter.stroke_round_rect(r.inset(px / 2.0), 1.0, px, color);
+            ui.painter.stroke_round_rect(r.inset(px / 2.0), radii::HAIRLINE, px, color);
         }
         WindowCommand::Close => {
             let w = px * 1.1;

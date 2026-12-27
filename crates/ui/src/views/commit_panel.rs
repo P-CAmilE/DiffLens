@@ -2,6 +2,7 @@
 //! line above it is a divider: drag it to give the message more room or less.
 
 use super::components::{self, ViewState};
+use crate::theme::radii;
 use crate::app::ai_actions::MessageTarget;
 use crate::app::project::ProjectId;
 use crate::app::settings::COMMIT_BOX_RANGE;
@@ -10,7 +11,7 @@ use crate::core::git::FileChange;
 use crate::core::lang::l;
 use crate::core::lf;
 use crate::core::remote::RepoOperation;
-use crate::geom::{Color, Point, Rect};
+use crate::geom::{Point, Rect};
 use crate::icons::Icon;
 use crate::paint::{Overflow, Weight};
 use crate::platform::Platform;
@@ -91,7 +92,7 @@ pub(super) fn resize_composer(app: &mut App, ui: &mut Ui, rect: Rect, box_h: f32
     let grip = Rect::new(rect.x, rect.y - 3.0, rect.w, 7.0);
     let id = Id::new("split-commit");
     if ui.is_hovered(id) || ui.st.is_active(id) {
-        ui.round(Rect::new(rect.center().x - t.s(16.0), rect.y - 1.0, t.s(32.0), 3.0), 1.5, t.text2);
+        ui.round(Rect::new(rect.center().x - t.s(16.0), rect.y - 1.0, t.s(32.0), 3.0), radii::GRIP, t.text2);
     }
     let max = ceiling(t, column_h - (rect.h - box_h));
     let end = splitter(ui, id, grip, false, &mut h, t.s(COMMIT_BOX_RANGE.0), max, -1.0);
@@ -118,9 +119,9 @@ pub(super) fn message_box(ui: &mut Ui, platform: &mut dyn Platform, b: Rect, fie
         ui.request_repaint();
     }
     let editing = ui.has_focus(id);
-    ui.round(b, t.s(8.0), t.chip);
+    ui.round(b, t.radii.card, t.chip);
     let (stroke, color) = if editing { (1.5, t.accent) } else { (1.0, t.text3.alpha(0.32)) };
-    ui.painter.stroke_round_rect(b.inset(stroke / 2.0), t.s(8.0), stroke, color);
+    ui.painter.stroke_round_rect(b.inset(stroke / 2.0), t.radii.card, stroke, color);
     if r.hovered || r.dragging {
         ui.set_cursor(crate::paint::CursorIcon::Text);
     }
@@ -192,14 +193,13 @@ pub fn commit_panel(app: &mut App, _vs: &mut ViewState, ui: &mut Ui, platform: &
     y += line.h + t.s(7.0);
     if let Some(warning) = &s.warning {
         let icon = t.s(12.0);
-        let orange = Color::hex(0xF0A030);
-        ui.icon(Icon::Warning, Rect::new(inner.x, y + t.s(2.0), icon, icon), orange);
+        ui.icon(Icon::Warning, Rect::new(inner.x, y + t.s(2.0), icon, icon), t.warning);
         let mut style = crate::paint::TextStyle::new(t.font(11.0));
         style.max_width = Some((inner.w - icon - t.s(6.0)).max(10.0));
         style.overflow = Overflow::Wrap;
         let layout = ui.text_layout(warning, style);
         ui.clipped(Rect::new(inner.x, y, inner.w, t.s(30.0)), |ui| {
-            ui.draw_layout(&layout, Rect::new(inner.x + icon + t.s(6.0), y, layout.size().w, layout.size().h), orange, Align::Left);
+            ui.draw_layout(&layout, Rect::new(inner.x + icon + t.s(6.0), y, layout.size().w, layout.size().h), t.warning, Align::Left);
         });
         y += t.s(30.0) + t.s(7.0);
     }
@@ -278,7 +278,7 @@ pub fn commit_panel(app: &mut App, _vs: &mut ViewState, ui: &mut Ui, platform: &
         let area = Rect::new(x, buttons.y, w, buttons.h);
         let r = ui.interact(Id::new("undo-commit"), area);
         if r.hovered {
-            ui.round(area, t.s(5.0), t.hover);
+            ui.round(area, t.radii.control, t.hover);
         }
         ui.icon(Icon::ArrowUndo, Rect::new(x + t.s(6.0), cy - icon / 2.0, icon, icon), t.text2);
         if w == undo_full {
@@ -305,12 +305,12 @@ pub fn commit_panel(app: &mut App, _vs: &mut ViewState, ui: &mut Ui, platform: &
     let r = ui.interact(Id::new("commit-button"), cb);
     let more = ui.interact(Id::new("commit-more"), chevron);
     let ink = if s.can_commit { t.on_accent } else { t.text2 };
-    ui.round(pill, t.s(6.0), t.accent.alpha(if s.can_commit { 1.0 } else { 0.14 }));
+    ui.round(pill, t.radii.row, t.accent.alpha(if s.can_commit { 1.0 } else { 0.14 }));
     // Each half lightens on its own under the pointer.
     for (half, hovered) in [(cb, r.hovered), (chevron, more.hovered)] {
         if s.can_commit && hovered {
             ui.push_clip(half);
-            ui.round(pill, t.s(6.0), t.on_accent.alpha(0.12));
+            ui.round(pill, t.radii.row, t.on_accent.alpha(0.12));
             ui.pop_clip();
         }
     }
@@ -375,7 +375,7 @@ pub(super) fn generate_button(ui: &mut Ui, app: &mut App, target: MessageTarget,
     let t = ui.theme;
     let r = ui.interact(Id::new("ai-generate"), area);
     let running = app.is_generating_message(&target);
-    ui.round(area, t.s(6.0), t.accent.alpha(if r.hovered { 0.16 } else { 0.08 }));
+    ui.round(area, t.radii.row, t.accent.alpha(if r.hovered { 0.16 } else { 0.08 }));
     let mut c = area.center();
     let wide = area.w >= t.s(44.0);
     if wide {

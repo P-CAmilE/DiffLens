@@ -394,7 +394,7 @@ impl TextField {
         if r.hovered || r.dragging {
             ui.set_cursor(CursorIcon::Text);
         }
-        let radius = t.s(5.0);
+        let radius = t.radii.control;
         ui.round(rect, radius, t.window);
         let border = if focused { t.accent } else { t.hairline.lerp(t.text3, 0.3) };
         ui.painter.stroke_round_rect(rect.inset(0.5), radius, if focused { 1.5 } else { 1.0 }, border);

@@ -289,6 +289,12 @@ impl State {
         theme.border = theme.background;
         theme.muted = color(t.chip.over(t.sidebar));
         theme.muted_foreground = color(t.text2);
+        theme.accent = color(t.accent);
+        theme.accent_hover = color(t.hover.over(t.accent));
+        theme.accent_active = color(t.pressed.over(t.accent));
+        theme.accent_foreground = color(t.on_accent);
+        theme.selection = color(t.selection);
+        theme.ring = color(t.accent);
         theme.motion = 0.;
         let mut edit = None;
         let mut git_open = false;

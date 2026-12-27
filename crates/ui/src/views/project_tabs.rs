@@ -4,6 +4,7 @@
 
 use super::components::{self, ViewState};
 use super::sidebar;
+use crate::theme::radii;
 use crate::app::project_tabs::{Tab, TabDrag, TabKind};
 use crate::app::{App, MenuItem};
 use crate::core::lang::l;
@@ -165,7 +166,7 @@ pub fn tab_bar(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dy
         let hit = ui.interact(Id::new("tabs-aside"), b);
         let target = app.tabs.drag.is_some() && b.contains(ui.mouse());
         let fill = if target { t.accent.alpha(0.18) } else if hit.hovered { t.hover } else { t.text.alpha(0.05) };
-        ui.round(b, t.s(6.0), fill);
+        ui.round(b, t.radii.row, fill);
         ui.label_with(b, &text, font, if target { t.accent } else { t.text2 }, Align::Center, Overflow::Clip);
         let changes: usize = aside.iter().flat_map(|tab| tab.projects.iter()).filter_map(|id| app.project(*id)).map(|p| p.changed_files().len()).sum();
         let mut tip = l("Less used projects · drag a tab here to set it aside", "不常用的项目 · 把标签拖到这里即可放进不常用");
@@ -274,7 +275,7 @@ pub fn tab_bar(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut dy
             let kept_end = shown.iter().enumerate().filter(|(_, tab)| !tab.aside).map(|(i, _)| lefts[i] + widths[i] + GAP).fold(0.0, f32::max);
             let x = area.x - offset + before.map_or(kept_end, |i| lefts[i]) - GAP / 2.0;
             if x >= area.x - 1.0 && x <= area.right() + 1.0 {
-                ui.round(Rect::new(x - 1.0, cy - t.s(10.0), 2.0, t.s(20.0)), 1.0, t.accent);
+                ui.round(Rect::new(x - 1.0, cy - t.s(10.0), 2.0, t.s(20.0)), radii::HAIRLINE, t.accent);
             }
         }
         let released = matches!(ui.event, Some(Event::MouseUp { button: MouseButton::Left, .. })) || !ui.st.buttons[0];
@@ -318,13 +319,13 @@ fn draw_tab(ui: &mut Ui, tab: &Tab, look: &Look, r: Rect, active: bool, dragged:
         Color::TRANSPARENT
     };
     if fill.a > 0.0 {
-        ui.round(pill, t.s(7.0), fill);
+        ui.round(pill, t.radii.tab, fill);
     }
     let cy = pill.center().y;
     let s = t.s(16.0);
     let mark = Rect::new(pill.x + t.s(10.0), cy - s / 2.0, s, s);
     if look.group {
-        ui.round(mark, s * 0.28, t.chip);
+        ui.round(mark, s * radii::MONOGRAM_RATIO, t.chip);
         ui.icon(Icon::Folder, mark.inset(t.s(3.0)), t.text2);
     } else if let Some((image, size)) = &look.icon {
         components::project_icon(ui, mark, image, *size);
@@ -336,7 +337,7 @@ fn draw_tab(ui: &mut Ui, tab: &Tab, look: &Look, r: Rect, active: bool, dragged:
         let d = t.s(7.0);
         let dot = Rect::new(mark.right() - d * 0.6, mark.y - d * 0.4, d, d);
         ui.painter.fill_ellipse(dot.center(), d / 2.0 + 1.0, d / 2.0 + 1.0, if active { t.selection } else { t.sidebar });
-        ui.painter.fill_ellipse(dot.center(), d / 2.0, d / 2.0, Color::hex(if t.dark { 0xFF9F0A } else { 0xFF9500 }));
+        ui.painter.fill_ellipse(dot.center(), d / 2.0, d / 2.0, t.accent);
     }
 
     // From the right: the × on the tab on screen and the one under the pointer, then the changes over ahead and behind
@@ -348,7 +349,7 @@ fn draw_tab(ui: &mut Ui, tab: &Tab, look: &Look, r: Rect, active: bool, dragged:
     if shows_close {
         let c = ui.interact(Id::new("tab-close").with(&tab.key), close);
         if c.hovered {
-            ui.round(close, t.s(4.0), t.text.alpha(0.1));
+            ui.round(close, t.radii.tag, t.text.alpha(0.1));
         }
         ui.icon(Icon::Dismiss, close.inset(t.s(4.5)), if c.hovered { t.text } else { t.text2 });
         let tip = match tab.kind {
@@ -361,7 +362,7 @@ fn draw_tab(ui: &mut Ui, tab: &Tab, look: &Look, r: Rect, active: bool, dragged:
     if let Some(message) = &look.error {
         let s = t.s(13.0);
         let w = Rect::new(right - s, cy - s / 2.0, s, s);
-        ui.icon(Icon::Warning, w, Color::hex(0xF0A030));
+        ui.icon(Icon::Warning, w, t.warning);
         let hover = ui.interact(Id::new("tab-error").with(&tab.key), w.inset(-t.s(3.0)));
         ui.tooltip(&hover, message);
         right = w.x - t.s(6.0);
@@ -387,7 +388,7 @@ fn draw_tab(ui: &mut Ui, tab: &Tab, look: &Look, r: Rect, active: bool, dragged:
     let x = mark.right() + t.s(7.0);
     ui.label_with(Rect::new(x, pill.y, (right - x).max(0.0), pill.h), &look.name, name_font(ui, active), t.text, Align::Left, Overflow::Ellipsis);
     if dragged {
-        ui.round(pill, t.s(7.0), t.sidebar.alpha(0.55));
+        ui.round(pill, t.radii.tab, t.sidebar.alpha(0.55));
     }
     if !close_clicked {
         ui.tooltip(&hit, &look.tip);

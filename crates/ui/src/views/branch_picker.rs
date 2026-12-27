@@ -327,7 +327,7 @@ fn panel(p: &mut Picker, ui: &mut Ui, platform: &mut dyn Platform) -> Option<Act
                 Row::Section(group, count) => {
                     let hit = ui.interact(Id::new("branch-picker-group").with(group), r);
                     if hit.hovered {
-                        ui.round(r, t.s(5.0), t.hover);
+                        ui.round(r, t.radii.control, t.hover);
                     }
                     ui.icon(
                         if folds[group] { Icon::ChevronRight } else { Icon::ChevronDown },
@@ -355,9 +355,9 @@ fn panel(p: &mut Picker, ui: &mut Ui, platform: &mut dyn Platform) -> Option<Act
                     let tree = &p.worktrees[index];
                     let hit = ui.interact(Id::new("worktree").with(tree.id), r);
                     if hit.hovered {
-                        ui.round(r, t.s(5.0), t.hover);
+                        ui.round(r, t.radii.control, t.hover);
                     } else if p.selected == Some(i) {
-                        ui.round(r, t.s(5.0), t.selection);
+                        ui.round(r, t.radii.control, t.selection);
                     }
                     let active = tree.id == p.project;
                     ui.icon(
@@ -386,9 +386,9 @@ fn panel(p: &mut Picker, ui: &mut Ui, platform: &mut dyn Platform) -> Option<Act
                     let branch = &p.refs[index];
                     let hit = ui.interact(Id::new("branch-picker-item").with(&branch.name), r);
                     if hit.hovered {
-                        ui.round(r, t.s(5.0), t.hover);
+                        ui.round(r, t.radii.control, t.hover);
                     } else if p.selected == Some(i) {
-                        ui.round(r, t.s(5.0), t.selection);
+                        ui.round(r, t.radii.control, t.selection);
                     }
                     let glyph = if branch.is_head {
                         Icon::Checkmark
@@ -441,7 +441,7 @@ pub(super) fn add_row(ui: &mut Ui, new: Rect, label: &str) -> crate::ui::Respons
     ui.hline(new.x, new.y, new.w, t.hairline);
     let hit = ui.interact(Id::new("picker-new").with(label), new.inset(t.s(5.0)));
     if hit.hovered {
-        ui.round(hit.rect, t.s(5.0), t.hover);
+        ui.round(hit.rect, t.radii.control, t.hover);
     }
     ui.icon(
         Icon::Add,

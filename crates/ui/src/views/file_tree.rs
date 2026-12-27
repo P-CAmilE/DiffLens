@@ -2,6 +2,7 @@
 //! indentation tightens as the tree gets deeper.
 
 use super::components::{self, ListView, ViewState, LIST_PAD};
+use crate::theme::radii;
 use crate::app::edits::can_rollback;
 use crate::app::file_tree::{self, TreeRow};
 use crate::app::project::ProjectId;
@@ -153,7 +154,7 @@ pub fn file_tree(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut 
     let view = ListView::new(ids::tree(), area, row_h, &row_ids, selected.as_deref()).center(center).draggable();
     let result = components::list(ui, vs.list(list_key), view, |ui, i, rect, selected, _focused| {
         if selected {
-            ui.round(Rect::new(rect.x, rect.y + t.s(4.0), t.s(2.0), rect.h - t.s(8.0)), 1.0, t.accent);
+            ui.round(Rect::new(rect.x, rect.y + t.s(4.0), t.s(2.0), rect.h - t.s(8.0)), radii::HAIRLINE, t.accent);
         }
         let row = &rows[i];
         let guide_level = guide.as_ref().and_then(|(level, prefix)| (row.depth > *level && row.path.starts_with(prefix.as_str())).then_some(*level));
@@ -203,7 +204,7 @@ pub fn file_tree(app: &mut App, vs: &mut ViewState, ui: &mut Ui, platform: &mut 
                 let folder = if row.is_directory { row.path.clone() } else { row.parent_path().to_string() };
                 if let Some(at) = rows.iter().position(|r| r.is_directory && r.path == folder) {
                     let rect = Rect::new(area.x, area.y + pad + at as f32 * row_h - offset, area.w, row_h).inset_xy(t.s(6.0), 0.0);
-                    ui.clipped(area, |ui| ui.round(rect, t.s(6.0), t.accent.alpha(0.22)));
+                    ui.clipped(area, |ui| ui.round(rect, t.radii.row, t.accent.alpha(0.22)));
                 }
             }
         } else {
@@ -476,7 +477,7 @@ fn draw_row(ui: &mut Ui, row: &TreeRow, rect: Rect, indent: f32, filtering: bool
     let t = ui.theme;
     let leading = t.s(LEADING);
     if flashing {
-        ui.round(rect.inset_xy(t.s(6.0), 0.0), t.s(6.0), t.accent.alpha(0.32));
+        ui.round(rect.inset_xy(t.s(6.0), 0.0), t.radii.row, t.accent.alpha(0.32));
     }
     // Hairlines that run down from each open folder's chevron.
     if row.depth > 0 {
@@ -502,7 +503,7 @@ fn draw_row(ui: &mut Ui, row: &TreeRow, rect: Rect, indent: f32, filtering: bool
             let w = ui.text_width(&text, font).ceil() + t.s(10.0);
             let h = t.s(15.0);
             let b = Rect::new(right - w, cy - h / 2.0, w, h);
-            ui.round(b, h / 2.0, color.alpha(0.14));
+            ui.round(b, radii::pill(h), color.alpha(0.14));
             ui.label_with(b, &text, font, color, Align::Center, Overflow::Clip);
             end = b.x - t.s(4.0);
         }

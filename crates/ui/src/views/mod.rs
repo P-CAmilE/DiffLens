@@ -24,6 +24,7 @@ mod viewer_panel;
 
 pub use components::ViewState;
 
+use crate::theme::radii;
 use crate::app::App;
 use crate::geom::{Color, Rect, Size};
 use crate::layout::{self, Axis, Region};
@@ -130,7 +131,7 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
             let c = d.line.center();
             let (w, h) = if vertical { (3.0, t.s(34.0)) } else { (t.s(34.0), 3.0) };
             let grip = Rect::new(c.x - w / 2.0, c.y - h / 2.0, w, h);
-            ui.round(grip, 1.5, if hot { t.text2 } else { t.text3.alpha(0.55) });
+            ui.round(grip, radii::GRIP, if hot { t.text2 } else { t.text3.alpha(0.55) });
         }
         let mut value = d.length;
         let (done, reset) = splitter_clicks(ui, id, rect, vertical, &mut value, d.least, d.most, d.sign);
@@ -155,7 +156,7 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
         let rect = Rect::new(lerp(docked.x, content.x), lerp(docked.y, content.y), lerp(docked.w, content.w), lerp(docked.h, content.h)).snapped(ui.painter.scale());
         let rect = rect.inset(inset);
         if k < 1.0 {
-            ui.painter.shadow(rect, 0.0, t.s(18.0), Color::BLACK.alpha(0.25 * k.min(1.0 - k) * 2.0));
+            ui.painter.shadow(rect, t.radii.terminal_shadow, t.s(18.0), Color::BLACK.alpha(0.25 * k.min(1.0 - k) * 2.0));
         }
         ui.clipped(rect, |ui| terminal_panel::terminal_panel(app, ui, platform, rect, project));
         round_corners(ui, rect, background);
@@ -183,8 +184,8 @@ pub fn root(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform) {
             }
             None => {
                 let r = bounds.inset(10.0);
-                ui.round(r, t.s(12.0), t.accent.alpha(0.08));
-                ui.painter.stroke_round_rect(r.inset(1.5), t.s(12.0), 3.0, t.accent);
+                ui.round(r, t.radii.outline, t.accent.alpha(0.08));
+                ui.painter.stroke_round_rect(r.inset(1.5), t.radii.outline, 3.0, t.accent);
             }
         }
     }
@@ -236,9 +237,9 @@ fn toast(app: &mut App, ui: &mut Ui) {
     let action_title = toast.action.as_ref().map(|a| a.title.clone());
     let mut fire = false;
     ui.with_layer(layer::DIALOG, |ui| {
-        ui.painter.shadow(rect, h / 2.0, t.s(12.0), t.shadow);
-        ui.round(rect, h / 2.0, t.elevated);
-        ui.painter.stroke_round_rect(rect.inset(0.5), h / 2.0, 1.0, t.hairline);
+        ui.painter.shadow(rect, radii::pill(h), t.s(12.0), t.shadow);
+        ui.round(rect, radii::pill(h), t.elevated);
+        ui.painter.stroke_round_rect(rect.inset(0.5), radii::pill(h), 1.0, t.hairline);
         ui.label_with(Rect::new(rect.x + pad, rect.y, text_w + 1.0, h), &text, text_font, t.text, Align::Left, Overflow::Ellipsis);
         if let Some(title) = action_title {
             let b = Rect::new(rect.x + pad + text_w + t.s(6.0), rect.y, action_w, h);

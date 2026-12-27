@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use crate::theme::radii;
 use crate::core::lang::l;
 use crate::geom::{Color, Point, Rect, Size};
 use crate::icons::Icon;
@@ -250,9 +251,9 @@ pub fn list(
             let r = ui.interact(view.id.with(("row", id)), row);
             let highlight = row.inset_xy(t.s(6.0), 0.0);
             if selected {
-                ui.round(highlight, t.s(6.0), if focused { t.selection } else { t.hover });
+                ui.round(highlight, t.radii.row, if focused { t.selection } else { t.hover });
             } else if r.hovered && can_select(i) {
-                ui.round(highlight, t.s(6.0), t.hover.alpha(0.6));
+                ui.round(highlight, t.radii.row, t.hover.alpha(0.6));
             }
             draw(ui, i, row, selected, focused);
             if r.pressed {
@@ -399,7 +400,7 @@ pub fn search_field(
     let t = ui.theme;
     let outcome = field_input(ui, platform, id, field);
     let focused = ui.has_focus(id);
-    let radius = t.s(6.0);
+    let radius = t.radii.row;
     ui.round(rect, radius, t.window);
     ui.painter.stroke_round_rect(
         rect.inset(0.5),
@@ -462,7 +463,7 @@ pub fn key_caps(ui: &mut Ui, x: f32, center_y: f32, text: &str, size: f32) -> Re
     let w = key_caps_width(ui, text, size);
     let h = (font.size * 1.55).round();
     let rect = Rect::new(x, center_y - h / 2.0, w, h);
-    ui.round(rect, t.s(4.0), t.chip);
+    ui.round(rect, t.radii.tag, t.chip);
     ui.label_with(rect, text, font, t.text2, Align::Center, Overflow::Clip);
     rect
 }
@@ -548,7 +549,7 @@ pub fn file_icon(ui: &mut Ui, rect: Rect, path: &str, size: f32) {
     match glyph {
         Glyph::Letter(text) => {
             let square = b.inset(t.s(0.5));
-            ui.round(square, t.s(3.0), color);
+            ui.round(square, t.radii.checkbox, color);
             let font = t.font_w(if text.len() > 1 { size * 0.55 } else { size * 0.68 }, Weight::Bold);
             ui.label_with(square, text, font, Color::WHITE, Align::Center, Overflow::Clip);
         }
@@ -568,7 +569,7 @@ pub fn folder_icon(ui: &mut Ui, rect: Rect, open: bool, size: f32) {
 pub fn avatar(ui: &mut Ui, rect: Rect, name: &str) {
     // The same stable hash as the Mac app, so a project wears the same colour on both.
     let (a, b) = tile_colors(name);
-    let radius = rect.w * 0.28;
+    let radius = rect.w * radii::MONOGRAM_RATIO;
     let (ca, cb) = (Color::hex(a), Color::hex(b));
     ui.round(rect, radius, ca.lerp(cb, 0.5));
     // A lighter top left and a darker bottom right, for the gradient's direction.
@@ -584,7 +585,7 @@ pub fn unpushed_mark(ui: &mut Ui, end: Point) -> Rect {
     let t = ui.theme;
     let (w, h) = (t.s(17.0), t.s(14.0));
     let r = Rect::new(end.x - w, end.y - h / 2.0, w, h);
-    ui.round(r, h / 2.0, t.accent.alpha(0.15));
+    ui.round(r, radii::pill(h), t.accent.alpha(0.15));
     let s = t.s(10.0);
     ui.icon(Icon::ArrowUp, r.centered(Size::new(s, s)), t.accent);
     r
@@ -651,12 +652,12 @@ fn branches_tip(branches: Option<&[String]>) -> String {
 /// in a circle of the colour the name's project tile would have.
 pub fn author_avatar(ui: &mut Ui, rect: Rect, name: &str, picture: Option<&crate::paint::ImageSource>) {
     if let Some(picture) = picture {
-        ui.painter.image_round(picture, rect, rect.w / 2.0);
+        ui.painter.image_round(picture, rect, radii::pill(rect.w));
         return;
     }
     let (a, b) = tile_colors(name);
     let (ca, cb) = (Color::hex(a), Color::hex(b));
-    let radius = rect.w / 2.0;
+    let radius = radii::pill(rect.w);
     ui.round(rect, radius, ca.lerp(cb, 0.5));
     let letter: String = name.trim().chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into());
     let font = crate::paint::Font::ui(rect.h * 0.56).weight(Weight::Bold);
@@ -683,7 +684,7 @@ fn tile_colors(name: &str) -> (u32, u32) {
 pub fn project_icon(ui: &mut Ui, rect: Rect, image: &crate::paint::ImageSource, size: Size) {
     let scale = (rect.w / size.w).min(rect.h / size.h);
     let fitted = rect.centered(Size::new(size.w * scale, size.h * scale));
-    ui.painter.image_round(image, fitted, rect.w * 0.22);
+    ui.painter.image_round(image, fitted, rect.w * radii::ICON_RATIO);
 }
 
 /// An indeterminate progress spinner: dots fading round a circle.
@@ -704,7 +705,7 @@ pub fn spinner(ui: &mut Ui, center: Point, radius: f32, color: Color) {
 
 /// The floating-panel look shared by every popup: a shadow, the raised surface and a hairline edge.
 pub fn popup_panel(ui: &mut Ui, rect: Rect) {
-    let radius = ui.theme.panel_radius();
+    let radius = ui.theme.radii.popup;
     let t = ui.theme;
     ui.painter.shadow(rect, radius, t.s(20.0), t.shadow);
     ui.round(rect, radius, t.elevated);
@@ -807,7 +808,7 @@ pub fn filter_field_with(
     let t = ui.theme;
     let outcome = field_input(ui, platform, id, field);
     let focused = ui.has_focus(id);
-    let radius = t.s(7.0);
+    let radius = t.radii.tab;
     ui.round(rect, radius, t.chip);
     if focused {
         ui.painter.stroke_round_rect(rect.inset(0.5), radius, 1.5, t.accent.alpha(0.7));

@@ -335,7 +335,7 @@ fn commit_panel(app: &mut App, ui: &mut Ui, platform: &mut dyn Platform, folder:
     let r = ui.interact(Id::new("group-commit-button"), cb);
     let fill = t.accent.alpha(if can_commit { if r.hovered { 0.88 } else { 1.0 } } else { 0.14 });
     let ink = if can_commit { t.on_accent } else { t.text2 };
-    ui.round(cb, t.s(6.0), fill);
+    ui.round(cb, t.radii.row, fill);
     let mut bx = cb.x + t.s(5.0);
     if committing {
         components::spinner(ui, Point::new(bx + t.s(6.0), cy), t.s(6.0), ink);

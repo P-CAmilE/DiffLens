@@ -609,7 +609,7 @@ mod tests {
             assert!(!spec.name.is_empty());
             assert_ne!(spec.light, spec.dark, "{key} has two sides");
         }
-        assert_eq!(standard().dark[Slot::Window], 0x191C21FF);
+        assert_eq!(standard().dark[Slot::Window], 0x120F0EFF);
         let dracula = builtin("dracula").unwrap();
         assert_eq!(dracula.dark[Slot::Window], 0x282A36FF, "Dracula's background");
         assert_eq!(dracula.light[Slot::Window], 0xFFFBEBFF, "Alucard's background");
